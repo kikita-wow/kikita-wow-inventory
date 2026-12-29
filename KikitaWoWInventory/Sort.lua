@@ -1,4 +1,4 @@
-local S={version="2.1.0"}
+local S={version="0.1.0"}
 KikitaWoWSort=S
 BINDING_HEADER_KIKITA_WOW="Kikita WoW"
 BINDING_NAME_KIKITA_WOW_SORT="Сортировать сумки"
