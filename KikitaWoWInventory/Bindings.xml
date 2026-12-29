@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="KIKITA_WOW_SORT" header="KIKITA_WOW">
+        KikitaWoWSort.Start()
+    </Binding>
+</Bindings>

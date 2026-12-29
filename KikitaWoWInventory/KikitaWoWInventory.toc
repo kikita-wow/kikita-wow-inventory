@@ -1,0 +1,17 @@
+## Interface: 30300
+## Title: Kikita WoW Inventory
+## Notes: Standalone unified bags with sorting. Settings: /kikita inventory
+## Notes-ruRU: Все сумки в одном окне и сортировка. Настройки: /kikita inventory
+## Author: Kikita
+## Version: 2.1.0
+## X-Kikita-ID: bag-sort
+## X-Kikita-Settings-Version: 2
+## SavedVariables: KikitaWoWInventoryDB
+
+Sort.lua
+Config.lua
+Lib/Json.lua
+Lib/SettingsIO.lua
+Settings.lua
+Inventory.lua
+Bindings.xml
