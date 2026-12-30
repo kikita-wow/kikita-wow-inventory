@@ -4,15 +4,15 @@
 ## Notes: Unified bags and configurable sorting
 ## Notes-ruRU: Единые сумки и сортировка по схеме
 ## Author: Kikita
-## Version: 0.2.0
+## Version: 0.2.1
 ## X-Kikita-ID: bag-sort
 ## X-Kikita-Settings-Version: 3
 ## SavedVariables: KikitaWoWInventoryDB
 
-Lib/UI.lua
-Lib/Json.lua
-Lib/SettingsIO.lua
-Lib/TransferUI.lua
+Lib\UI.lua
+Lib\Json.lua
+Lib\SettingsIO.lua
+Lib\TransferUI.lua
 Bootstrap.lua
 Schema.lua
 Categories.lua
@@ -24,4 +24,3 @@ Sort.lua
 SchemaEditor.lua
 Settings.lua
 Inventory.lua
-Bindings.xml
