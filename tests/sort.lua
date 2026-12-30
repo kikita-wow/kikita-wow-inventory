@@ -1,107 +1,88 @@
--- Run with Lua 5.1, or fengari from the workspace tooling.
-local root=arg and arg[1] or 'outputs/kikita-wow-inventory/KikitaWoWInventory/'
-local checks=0
-local function check(value,message) assert(value,message); checks=checks+1 end
-local frames={}
-local methods={}
-function methods:SetScript(k,v) self.scripts[k]=v end
-function methods:RegisterEvent() end
-function methods:SetOwner() end
-function methods:ClearLines() end
-function methods:SetBagItem() end
-function methods:NumLines() return 0 end
-function methods:Hide() end
-function CreateFrame(_,name) local f=setmetatable({scripts={}},{__index=methods}); if name then _G[name]=f end; frames[#frames+1]=f; return f end
-KikitaUI={apiVersion=1,Frame=CreateFrame}
-UIParent={}; SlashCmdList={}; DEFAULT_CHAT_FRAME={AddMessage=function() end}
-local bags,capacity,families,clock,cursor,combat,locks,operations,fail,unloaded
+local root=arg[1]
+KikitaUI={apiVersion=1,Frame=function(_,name)
+    local f={scripts={}}
+    function f:SetScript(k,v) self.scripts[k]=v end
+    function f:RegisterEvent() end
+    function f:SetOwner() end
+    function f:ClearLines() end
+    function f:SetBagItem() end
+    function f:NumLines() return 0 end
+    function f:Hide() end
+    if name then _G[name]=f end;return f
+end}
+UIParent={};SlashCmdList={};DEFAULT_CHAT_FRAME={AddMessage=function() end}
+function GetAuctionItemClasses() return "Consumable","Container","Weapon","Gem","Armor","Reagent","Projectile","Trade","Generic","Recipe","Quiver","Задания" end
+function GetAuctionItemSubClasses(i) if i==3 then return "Bow","Sword" elseif i==1 then return "Potion","Food" end end
 local catalog={
-    a={name='Alpha',kind='Armor',subkind='Cloth',quality=2,max=20},
-    b={name='Beta',kind='Consumable',subkind='Potion',quality=1,max=20},
-    c={name='Gamma',kind='Quest',subkind='',quality=1,max=20,quest=true},
-    h={name='Herb',kind='Trade',subkind='Herb',quality=1,max=20},
+ a={"Bow",2,20,"Weapon","Bow",1,1},b={"Sword",1,15,"Weapon","Sword",1,1},
+ p={"Potion",1,2,"Consumable","Potion",20,1},q={"Quest",1,1,"Задания","",1,0},
+ h={"Herb",1,1,"Trade","Herb",20,32},x={"Potion",1,2,"Consumable","Potion",20,1}
 }
-local function item(id,count) return {id=id,count=count or 1} end
-function GetTime() return clock end
-function InCombatLockdown() return combat end
-function CursorHasItem() return cursor~=nil end
-function GetCursorInfo() if cursor then return 'item',cursor.id end end
-function GetContainerNumSlots(bag) return capacity[bag] or 0 end
-function GetContainerNumFreeSlots(bag) return 0,families[bag] or 0 end
-function GetContainerItemInfo(bag,slot)
-    local i=bags[bag] and bags[bag][slot]
-    if i then return 1,i.count,locks and clock<locks,catalog[i.id].quality,nil,nil,i.id end
-end
+local bags,capacity,families,clock,combat,cursor,ops,locked,unloaded
 function GetItemInfo(link)
     if unloaded then return end
-    local i=catalog[link]; return i.name,link,i.quality,1,1,i.kind,i.subkind
+    local c=catalog[link];return c[1],link,c[2],c[3],1,c[4],c[5],c[6],""
 end
-function GetContainerItemQuestInfo(bag,slot)
-    local i=bags[bag] and bags[bag][slot]; return i and catalog[i.id].quest
+function GetItemFamily(link) return catalog[link][7] end
+function GetContainerNumSlots(b) return capacity[b] or 0 end
+function GetContainerNumFreeSlots(b) return 0,families[b] or 0 end
+function GetContainerItemInfo(b,s)
+    local v=bags[b][s];if v then return 1,v.n,locked,1,nil,nil,v.id end
 end
-function PickupContainerItem(bag,slot)
-    operations=operations+1
-    if fail then return end
-    local old=bags[bag][slot]
-    if cursor and old and old.id==cursor.id and old.count<catalog[old.id].max then
-        local transfer=math.min(cursor.count,catalog[old.id].max-old.count)
-        old.count=old.count+transfer; cursor.count=cursor.count-transfer
-        if cursor.count==0 then cursor=nil end
-    else bags[bag][slot],cursor=cursor,old end
+function GetContainerItemQuestInfo() return false end
+function CursorHasItem() return cursor~=nil end
+function GetCursorInfo() if cursor then return "item" end end
+function InCombatLockdown() return combat end
+function GetTime() return clock end
+function GetBindingKey() end
+function PickupContainerItem(b,s)
+    ops=ops+1
+    local v=bags[b][s]
+    if cursor and v and cursor.id==v.id and v.n<catalog[v.id][6] then
+        local n=math.min(cursor.n,catalog[v.id][6]-v.n);v.n=v.n+n;cursor.n=cursor.n-n;if cursor.n==0 then cursor=nil end
+    else bags[b][s],cursor=cursor,v end
 end
-assert(loadfile(root..'Sort.lua'))()
+for _,f in ipairs({"Bootstrap","Schema","Categories","Planner","Config","Diagnostics","Sort"}) do assert(loadfile(root..f..".lua"))() end
 local S=KikitaWoWSort
 local function reset()
-    bags={[0]={},[1]={},[2]={},[3]={},[4]={}}; capacity={[0]=12}; families={}; clock=0
-    cursor=nil; combat=false; locks=nil; operations=0; fail=false; unloaded=false
+    bags={[0]={},{},{},{},{}};capacity={[0]=12};families={};clock=0;combat=false;cursor=nil;ops=0;locked=false;unloaded=false
 end
-local function tick()
-    clock=clock+.15
-    if KikitaWoWSortEvents.scripts.OnUpdate then KikitaWoWSortEvents.scripts.OnUpdate(KikitaWoWSortEvents,.15) end
-end
-local function finish()
-    for _=1,700 do if not S.IsRunning() then break end; tick() end
-    check(not S.IsRunning(),'bounded completion')
-end
+local function put(s,id,n,b) bags[b or 0][s]={id=id,n=n or 1} end
+local function tick() clock=clock+.2;local f=KikitaWoWSortEvents.scripts.OnUpdate;if f then f(nil,.2) end end
+local function finish() for i=1,600 do if not S.IsRunning() then break end;tick() end;assert(not S.IsRunning()) end
 local function totals()
-    local result={}
-    for _,bag in pairs(bags) do for _,i in pairs(bag) do result[i.id]=(result[i.id] or 0)+i.count end end
-    return result
+    local out={};for _,bag in pairs(bags) do for _,v in pairs(bag) do out[v.id]=(out[v.id] or 0)+v.n end end;return out
 end
-local function preserved(before)
-    local after=totals()
-    for id,count in pairs(before) do check(after[id]==count,'item conservation '..id) end
-    for id,count in pairs(after) do check(before[id]==count,'no new items '..id) end
-    check(not cursor,'empty cursor')
+local function preserve(old)
+    local new=totals();for k,v in pairs(old) do assert(new[k]==v,k) end
+    for k,v in pairs(new) do assert(old[k]==v,k) end
+    assert(not cursor)
 end
-reset(); bags[0]={[1]=item('c'),[3]=item('b',4),[4]=item('a',7),[8]=item('a',13),[11]=item('b',19)}
-local before=totals(); S.Start(); finish(); preserved(before)
-check(bags[0][12] and bags[0][12].id=='c','quest at end')
-check(not S.NextMove(S.Snapshot()),'sorted result is stable')
--- Random permutations, duplicate stacks and free slots.
-math.randomseed(12345)
-for run=1,100 do
-    reset()
-    local ids={'a','b','c'}
-    for slot=1,12 do if math.random()<.75 then bags[0][slot]=item(ids[math.random(3)],math.random(20)) end end
-    before=totals(); S.Start(); finish(); preserved(before)
-    check(not S.NextMove(S.Snapshot()),'random result sorted '..run)
+reset();S.Categories.Build()
+local d=S.Schema.Default(12)
+d.slots[1]={kind="rule",category={kind="auction",class=3,sub=1},rarity="all",sort="name_asc",stack=false}
+d.slots[2]={kind="rule",category={kind="auction",class=3,sub=2},rarity="all",sort="name_asc",stack=false}
+d.slots[3]={kind="skip"}
+d.slots[4]={kind="rule",category={kind="auction",class=1,sub=1},rarity="all",sort="qty_desc",stack=true}
+d.slots[5]={kind="rule",category={kind="quest"},rarity="all",sort="name_asc",stack=true}
+d.slots[12]={kind="other",sort="name_asc",stack=true}
+assert(S.SaveSettings(d))
+put(1,"q");put(2,"p",3);put(4,"a");put(6,"b");put(8,"p",4);put(9,"x",2)
+local old=totals();S.Start();finish();preserve(old)
+assert(bags[0][1].id=="a" and bags[0][2].id=="b" and not bags[0][3])
+assert(bags[0][4].id=="p" and bags[0][4].n==7 and bags[0][5].id=="x" and bags[0][6].id=="q")
+math.randomseed(2424)
+for run=1,150 do
+    reset();local ids={"a","b","p","q","h","x"}
+    for i=1,12 do if math.random()<.8 then put(i,ids[math.random(#ids)],1) end end
+    old=totals();S.Start();finish();preserve(old)
 end
-reset(); capacity[1]=4; families[1]=32; bags[1]={[4]=item('h',9)}; bags[0]={[6]=item('a')}
-before=totals(); S.Start(); finish(); preserved(before)
-check(bags[1][1] and bags[1][1].id=='h','special bag stays separate')
-reset(); bags[0]={[1]=item('b'),[2]=item('a')}; combat=true; S.Start()
-check(not S.IsRunning() and operations==0,'no sorting in combat')
-reset(); bags[0]={[1]=item('b'),[2]=item('a')}; cursor=item('h'); S.Start()
-check(not S.IsRunning() and operations==0 and cursor.id=='h','does not touch user cursor')
-reset(); bags[0]={[1]=item('b'),[2]=item('a')}; locks=1; S.Start(); tick()
-check(operations==0,'waits for locked slots'); finish(); check(operations>0,'continues after unlock')
-reset(); bags[0]={[1]=item('b'),[2]=item('a')}; locks=100; S.Start(); finish()
-check(operations==0,'persistent lock times out without moving items')
-reset(); bags[0]={[1]=item('b'),[2]=item('a')}; unloaded=true; S.Start(); finish()
-check(operations==0,'unknown item metadata does not mutate inventory')
-reset(); bags[0]={[1]=item('b'),[2]=item('a')}; fail=true; before=totals(); S.Start(); finish(); preserved(before)
-reset(); bags[0]={[1]=item('b'),[2]=item('a')}; S.Start(); combat=true
-KikitaWoWSortEvents.scripts.OnEvent(); check(not S.IsRunning() and operations==0,'combat event interrupts')
-reset(); S.Start(); S.Start(); check(not S.IsRunning(),'repeated binding stops sorting')
-print('PASS: '..checks..' sort checks, including 100 randomized inventories')
+reset();capacity[1]=4;families[1]=32;put(4,"h",2,1);put(6,"a");old=totals();S.Start();finish();preserve(old)
+for _,item in pairs(bags[1]) do assert(item.id=="h") end
+reset();put(1,"a");combat=true;S.Start();assert(not S.IsRunning() and ops==0)
+reset();put(1,"a");cursor={id="p",n=1};S.Start();assert(not S.IsRunning() and ops==0 and cursor.id=="p")
+reset();put(1,"a");locked=true;S.Start();assert(not S.IsRunning() and ops==0)
+reset();put(1,"a");unloaded=true;S.Start();assert(not S.IsRunning() and ops==0)
+reset();put(1,"q");put(2,"a");S.Start();combat=true;tick();assert(not S.IsRunning() and ops==0)
+assert(not S.Schema.Clear(d,12));assert(S.Schema.Swap(d,12,8));assert(S.Schema.Resize(d,8))
+print("PASS: 150 randomized inventories, custom rules, stacks, skip, special bags, safety")

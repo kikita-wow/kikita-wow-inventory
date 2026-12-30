@@ -78,48 +78,26 @@ function S.RefreshInventory()
     sortButton:SetText(S.IsRunning() and "Стоп" or "Сортировать")
     dirty=false
 end
-local function tooltip(button,text)
-    button:SetScript("OnEnter",function(self) GameTooltip:SetOwner(self,"ANCHOR_TOP");GameTooltip:SetText(text);GameTooltip:Show() end)
-    button:SetScript("OnLeave",function() GameTooltip:Hide() end)
-end
 local function createWindow()
     if window then return end
-    local f=UI.Frame("Frame","KikitaWoWInventoryWindow",UIParent)
-    window=f;f:Hide();f:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",-40,100)
-    f:SetFrameStrata("HIGH");f:SetMovable(true);f:SetClampedToScreen(true);f:EnableMouse(true)
-    f:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
-    f:SetBackdropColor(0,0,0,1)
-    local drag=UI.Frame("Frame",nil,f);drag:SetPoint("TOPLEFT",14,-12);drag:SetPoint("TOPRIGHT",-78,-12);drag:SetHeight(40)
-    drag:EnableMouse(true);drag:RegisterForDrag("LeftButton")
-    drag:SetScript("OnDragStart",function() f:StartMoving() end)
-    drag:SetScript("OnDragStop",function()
-        f:StopMovingOrSizing()
-        if not S.CanSaveInventorySettings() then return end
-        KikitaWoWInventoryDB=KikitaWoWInventoryDB or {schema=1}
+    local f=UI.Dialog("KikitaWoWInventoryWindow","Kikita WoW Inventory",440,320)
+    window=f
+    local gear=UI.Button(f,{label="Настройки",width=90,onClick=function() S.OpenSettings() end})
+    gear:SetPoint("TOPRIGHT",-34,-42)
+    sortButton=UI.Button(f,{label="Сортировать",width=116,variant="primary",onClick=function() S.Start();S.RefreshInventory() end})
+    sortButton:SetPoint("TOPLEFT",18,-42)
+    local schema=UI.Button(f,{label="Схема",width=68,onClick=function() S.OpenSettings("schema") end})
+    schema:SetPoint("LEFT",sortButton,"RIGHT",6,0)
+    content=UI.Frame("Frame",nil,f);content:SetPoint("TOPLEFT",18,-82)
+    status=UI.Label(f,"",nil,nil,"GameFontHighlightSmall");status:SetPoint("BOTTOMLEFT",18,18)
+    f:HookScript("OnDragStop",function()
         local point,_,relativePoint,x,y=f:GetPoint()
-        KikitaWoWInventoryDB.position={point=point,relativePoint=relativePoint,x=x,y=y}
+        S.SavePosition({point=point,relativePoint=relativePoint,x=x,y=y})
     end)
-    local logo=f:CreateTexture(nil,"ARTWORK");logo:SetWidth(24);logo:SetHeight(24);logo:SetPoint("TOPLEFT",18,-18)
-    logo:SetTexture("Interface\\AddOns\\KikitaWoWInventory\\Media\\Kikita-logo")
-    local title=f:CreateFontString(nil,"ARTWORK","GameFontNormalLarge");title:SetPoint("TOPLEFT",48,-20);title:SetText("Kikita WoW Inventory")
-    local close=UI.Frame("Button",nil,f,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-6,-6)
-    local gear=UI.Frame("Button","KikitaWoWInventorySettingsButton",f);gear:SetWidth(24);gear:SetHeight(24);gear:SetPoint("TOPRIGHT",-38,-16)
-    gear:SetNormalTexture("Interface\\Icons\\Trade_Engineering");gear:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
-    gear:SetScript("OnClick",function() S.OpenSettings() end);tooltip(gear,"Настройки Kikita WoW Inventory")
-    sortButton=UI.Frame("Button","KikitaWoWInventorySortButton",f,"UIPanelButtonTemplate")
-    sortButton:SetWidth(116);sortButton:SetHeight(24);sortButton:SetPoint("TOPLEFT",18,-52);sortButton:SetText("Сортировать")
-    sortButton:SetScript("OnClick",function() S.Start();S.RefreshInventory() end)
-    tooltip(sortButton,"Сортировать сумки. Квестовые предметы — в конце. Повторное нажатие — остановить.")
-    content=UI.Frame("Frame",nil,f);content:SetPoint("TOPLEFT",18,-86)
-    status=f:CreateFontString(nil,"ARTWORK","GameFontHighlightSmall");status:SetPoint("BOTTOMLEFT",18,18)
-    tinsert(UISpecialFrames,"KikitaWoWInventoryWindow")
-    f:SetScript("OnShow",function() S.RefreshInventory();highlightBags(true);PlaySound("igBackPackOpen") end)
-    f:SetScript("OnHide",function() highlightBags(false);GameTooltip:Hide();if S.IsRunning() then S.Stop("Сортировка остановлена: инвентарь закрыт.") end end)
-    local p=S.CanSaveInventorySettings() and KikitaWoWInventoryDB and KikitaWoWInventoryDB.position
-    local points={TOPLEFT=true,TOP=true,TOPRIGHT=true,LEFT=true,CENTER=true,RIGHT=true,BOTTOMLEFT=true,BOTTOM=true,BOTTOMRIGHT=true}
-    if type(p)=="table" and points[p.point] and points[p.relativePoint] and finite(p.x) and finite(p.y) then
-        f:ClearAllPoints();f:SetPoint(p.point,UIParent,p.relativePoint,p.x,p.y)
-    end
+    f:HookScript("OnShow",function() S.RefreshInventory();highlightBags(true);PlaySound("igBackPackOpen") end)
+    f:HookScript("OnHide",function() highlightBags(false);GameTooltip:Hide();if S.IsRunning() then S.Stop("Сортировка остановлена: инвентарь закрыт.") end end)
+    local p=S.GetPosition()
+    if p then f:ClearAllPoints();f:SetPoint(p.point,UIParent,p.relativePoint,p.x,p.y) end
 end
 function S.OpenInventory()
     if not UIParent:IsShown() then return end
