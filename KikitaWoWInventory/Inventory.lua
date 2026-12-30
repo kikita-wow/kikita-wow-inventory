@@ -1,3 +1,5 @@
+local UI=KikitaUI
+assert(UI and UI.apiVersion==1,"KikitaUI API 1 required")
 local S=KikitaWoWSort
 KikitaWoWInventory=S
 S.addon="KikitaWoWInventory"
@@ -11,12 +13,12 @@ local function finite(n) return type(n)=="number" and n==n and n~=math.huge and 
 local function itemButton(bag,slot)
     local group=groups[bag]
     if not group then
-        group=CreateFrame("Frame",nil,content);group:SetID(bag);group:SetAllPoints(content);groups[bag]=group
+        group=UI.Frame("Frame",nil,content);group:SetID(bag);group:SetAllPoints(content);groups[bag]=group
     end
     local key=bag..":"..slot
     local b=buttons[key]
     if not b then
-        b=CreateFrame("Button","KikitaWoWInventoryBag"..bag.."Item"..slot,group,"ContainerFrameItemButtonTemplate")
+        b=UI.Frame("Button","KikitaWoWInventoryBag"..bag.."Item"..slot,group,"ContainerFrameItemButtonTemplate")
         b:SetID(slot);b:SetWidth(36);b:SetHeight(36)
         -- Stop an ongoing sort before manual item operations; never fight the cursor.
         for _,event in ipairs({"OnClick","OnDragStart","OnReceiveDrag"}) do
@@ -82,12 +84,12 @@ local function tooltip(button,text)
 end
 local function createWindow()
     if window then return end
-    local f=CreateFrame("Frame","KikitaWoWInventoryWindow",UIParent)
+    local f=UI.Frame("Frame","KikitaWoWInventoryWindow",UIParent)
     window=f;f:Hide();f:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",-40,100)
     f:SetFrameStrata("HIGH");f:SetMovable(true);f:SetClampedToScreen(true);f:EnableMouse(true)
     f:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
     f:SetBackdropColor(0,0,0,1)
-    local drag=CreateFrame("Frame",nil,f);drag:SetPoint("TOPLEFT",14,-12);drag:SetPoint("TOPRIGHT",-78,-12);drag:SetHeight(40)
+    local drag=UI.Frame("Frame",nil,f);drag:SetPoint("TOPLEFT",14,-12);drag:SetPoint("TOPRIGHT",-78,-12);drag:SetHeight(40)
     drag:EnableMouse(true);drag:RegisterForDrag("LeftButton")
     drag:SetScript("OnDragStart",function() f:StartMoving() end)
     drag:SetScript("OnDragStop",function()
@@ -100,15 +102,15 @@ local function createWindow()
     local logo=f:CreateTexture(nil,"ARTWORK");logo:SetWidth(24);logo:SetHeight(24);logo:SetPoint("TOPLEFT",18,-18)
     logo:SetTexture("Interface\\AddOns\\KikitaWoWInventory\\Media\\Kikita-logo")
     local title=f:CreateFontString(nil,"ARTWORK","GameFontNormalLarge");title:SetPoint("TOPLEFT",48,-20);title:SetText("Kikita WoW Inventory")
-    local close=CreateFrame("Button",nil,f,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-6,-6)
-    local gear=CreateFrame("Button","KikitaWoWInventorySettingsButton",f);gear:SetWidth(24);gear:SetHeight(24);gear:SetPoint("TOPRIGHT",-38,-16)
+    local close=UI.Frame("Button",nil,f,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-6,-6)
+    local gear=UI.Frame("Button","KikitaWoWInventorySettingsButton",f);gear:SetWidth(24);gear:SetHeight(24);gear:SetPoint("TOPRIGHT",-38,-16)
     gear:SetNormalTexture("Interface\\Icons\\Trade_Engineering");gear:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
     gear:SetScript("OnClick",function() S.OpenSettings() end);tooltip(gear,"Настройки Kikita WoW Inventory")
-    sortButton=CreateFrame("Button","KikitaWoWInventorySortButton",f,"UIPanelButtonTemplate")
+    sortButton=UI.Frame("Button","KikitaWoWInventorySortButton",f,"UIPanelButtonTemplate")
     sortButton:SetWidth(116);sortButton:SetHeight(24);sortButton:SetPoint("TOPLEFT",18,-52);sortButton:SetText("Сортировать")
     sortButton:SetScript("OnClick",function() S.Start();S.RefreshInventory() end)
     tooltip(sortButton,"Сортировать сумки. Квестовые предметы — в конце. Повторное нажатие — остановить.")
-    content=CreateFrame("Frame",nil,f);content:SetPoint("TOPLEFT",18,-86)
+    content=UI.Frame("Frame",nil,f);content:SetPoint("TOPLEFT",18,-86)
     status=f:CreateFontString(nil,"ARTWORK","GameFontHighlightSmall");status:SetPoint("BOTTOMLEFT",18,18)
     tinsert(UISpecialFrames,"KikitaWoWInventoryWindow")
     f:SetScript("OnShow",function() S.RefreshInventory();highlightBags(true);PlaySound("igBackPackOpen") end)
@@ -159,7 +161,7 @@ SLASH_KIKITAINVENTORY1="/kiinv"
 SlashCmdList.KIKITAINVENTORY=function(message)
     if (message or ""):match("^%s*settings%s*$") then S.OpenSettings() else S.ToggleInventory() end
 end
-local events=CreateFrame("Frame")
+local events=UI.Frame("Frame")
 local stopEvents={BANKFRAME_OPENED=true,MERCHANT_SHOW=true,MAIL_SHOW=true,TRADE_SHOW=true,AUCTION_HOUSE_SHOW=true}
 for _,name in ipairs({"PLAYER_LOGIN","BAG_UPDATE","ITEM_LOCK_CHANGED","BAG_UPDATE_COOLDOWN","PLAYER_REGEN_DISABLED","UNIT_QUEST_LOG_CHANGED","DISPLAY_SIZE_CHANGED","BANKFRAME_OPENED","MERCHANT_SHOW","MAIL_SHOW","TRADE_SHOW","AUCTION_HOUSE_SHOW"}) do events:RegisterEvent(name) end
 events:SetScript("OnEvent",function(_,event)

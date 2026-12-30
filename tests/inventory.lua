@@ -47,6 +47,7 @@ function CreateFrame(kind,name,parent,template)
     end
     return f
 end
+KikitaUI={apiVersion=1,Frame=CreateFrame}
 UIParent=object();GameTooltip=object();UISpecialFrames={};SlashCmdList={};tinsert=table.insert
 MainMenuBarBackpackButton=object();for i=0,3 do _G['CharacterBag'..i..'Slot']=object() end
 BankFrame=object();BankFrame:Hide()

@@ -12,6 +12,7 @@ function methods:SetBagItem() end
 function methods:NumLines() return 0 end
 function methods:Hide() end
 function CreateFrame(_,name) local f=setmetatable({scripts={}},{__index=methods}); if name then _G[name]=f end; frames[#frames+1]=f; return f end
+KikitaUI={apiVersion=1,Frame=CreateFrame}
 UIParent={}; SlashCmdList={}; DEFAULT_CHAT_FRAME={AddMessage=function() end}
 local bags,capacity,families,clock,cursor,combat,locks,operations,fail,unloaded
 local catalog={

@@ -1,10 +1,120 @@
 local S=KikitaWoWSort
-local window,binding,run,keyButton,keyHint,applyButton,viewHint
-local modifiers={LSHIFT=true,RSHIFT=true,LCTRL=true,RCTRL=true,LALT=true,RALT=true,SHIFT=true,CTRL=true,ALT=true,UNKNOWN=true}
-local function stopCapture()
-    if not window then return end
-    window.capturing=false; window:EnableKeyboard(false); window.capture:Hide()
+local UI=KikitaUI
+assert(UI and UI.apiVersion==1,"KikitaUI API 1 required")
+local window,keybind,columns,hint,applyButton
+local draft,original,bindings,bindingSet,selectedAction
+local action="KIKITA_WOW_SORT"
+
+local function currentKeys()
+    return {GetBindingKey(action)}
 end
+local function sameKeys(a,b)
+    if #a~=#b then return false end
+    for i,key in ipairs(a) do if key~=b[i] then return false end end
+    return true
+end
+local function displayKey(key)
+    return GetBindingText(key,"KEY_",1) or key
+end
+local function refresh()
+    if not window or not draft then return end
+    local conflict=draft.key~=nil and draft.key~="" and GetBindingAction(draft.key)
+    if InCombatLockdown() then
+        hint:SetText("Привязки нельзя менять в бою.")
+    elseif conflict and conflict~="" and conflict~=action then
+        hint:SetText("Занято: "..(GetBindingText(conflict,"BINDING_NAME_") or conflict)..". Применить — заменить.")
+    else
+        local names={}
+        for i,key in ipairs(currentKeys()) do names[i]=displayKey(key) end
+        hint:SetText("Текущая привязка: "..(#names>0 and table.concat(names,", ") or "не назначена"))
+    end
+    local changed=draft.key~=nil or draft.columns~=original.columns
+    if changed and (draft.key==nil or not InCombatLockdown()) then applyButton:Enable() else applyButton:Disable() end
+end
+local function resetDraft()
+    if not window then return end
+    original=S.GetViewSettings()
+    draft={columns=original.columns,scale=original.scale}
+    bindings=currentKeys()
+    bindingSet=GetCurrentBindingSet()
+    selectedAction=nil
+    keybind:SetValue(bindings[1] or "")
+    columns:SetValue(draft.columns)
+    refresh()
+end
+function S.RefreshSettings() refresh() end
+
+function S.OpenSettings()
+    if not window then
+        window=UI.Dialog("KikitaWoWSortWindow","Инвентарь",440,302)
+        local subtitle=UI.Label(window,"Kikita WoW Inventory · "..S.version,nil,nil,"GameFontHighlightSmall")
+        subtitle:SetPoint("TOPLEFT",60,-43)
+        local keyLabel=UI.Label(window,"Клавиша сортировки",nil,nil,"GameFontNormal")
+        keyLabel:SetPoint("TOPLEFT",24,-78)
+        keybind=UI.Keybind(window,"",function(key)
+            draft.key=key
+            selectedAction=key~="" and (GetBindingAction(key) or "") or nil
+            refresh()
+        end,220)
+        keybind:SetPoint("TOPLEFT",24,-99)
+        local clear=UI.Button(window,{label="Снять",width=100,onClick=function()
+            if InCombatLockdown() then return end
+            draft.key="";selectedAction=nil;keybind:SetValue("");refresh()
+        end})
+        clear:SetPoint("TOPLEFT",258,-99)
+        hint=UI.Label(window,"",nil,nil,"GameFontHighlightSmall")
+        hint:SetPoint("TOPLEFT",24,-134);hint:SetWidth(386);hint:SetJustifyH("LEFT")
+        columns=UI.Slider(window,386,"Колонки",8,16,1,10,function(value)
+            draft.columns=value;refresh()
+        end)
+        columns:SetPoint("TOPLEFT",24,-174)
+        applyButton=UI.Button(window,{label="Применить",width=120,variant="primary",onClick=function()
+            if draft.key~=nil and InCombatLockdown() then return end
+            local current=S.GetViewSettings()
+            if current.columns~=original.columns or current.scale~=original.scale or
+                GetCurrentBindingSet()~=bindingSet or not sameKeys(currentKeys(),bindings) or
+                (draft.key and draft.key~="" and (GetBindingAction(draft.key) or "")~=selectedAction) then
+                S.Print("Настройки или привязки изменились. Откройте окно заново.")
+                return
+            end
+            local ok,reason
+            if draft.key~=nil then
+                local keys=draft.key~="" and {draft.key} or {}
+                local plan
+                plan,reason=S.PrepareImport({columns=draft.columns,scale=draft.scale,keys=keys},2)
+                if plan then
+                    ok,reason=plan.apply()
+                    if not ok then plan.rollback() end
+                end
+            else
+                ok,reason=S.SaveViewSettings(draft)
+            end
+            if ok then resetDraft() else S.Print(reason or "Не удалось сохранить настройки.") end
+        end})
+        applyButton:SetPoint("BOTTOMRIGHT",-24,22)
+        local export=UI.Button(window,{label="Экспорт",width=120,onClick=function() KikitaSettingsIO.OpenTransfer(false,"bag-sort") end})
+        export:SetPoint("BOTTOMLEFT",24,22)
+        local import=UI.Button(window,{label="Импорт",width=120,onClick=function() KikitaSettingsIO.OpenTransfer(true,"bag-sort") end})
+        import:SetPoint("LEFT",export,"RIGHT",8,0)
+        window:HookScript("OnHide",function()
+            keybind:CancelCapture()
+            draft=nil
+        end)
+    end
+    if window:IsShown() then window:Raise();return end
+    resetDraft()
+    window:Show();window:Raise()
+end
+
+local event=UI.Frame("Frame")
+event:RegisterEvent("UPDATE_BINDINGS")
+event:RegisterEvent("PLAYER_REGEN_DISABLED")
+event:RegisterEvent("PLAYER_REGEN_ENABLED")
+event:SetScript("OnEvent",function(_,name)
+    if name=="PLAYER_REGEN_DISABLED" and keybind then keybind:CancelCapture() end
+    refresh()
+end)
+
 function S.SetKey(key)
     if InCombatLockdown() then return nil,"Привязки нельзя менять в бою." end
     local action="KIKITA_WOW_SORT"
@@ -16,94 +126,6 @@ function S.SetKey(key)
     SaveBindings(GetCurrentBindingSet())
     return true
 end
-local function captured(key)
-    if key=="ESCAPE" then stopCapture(); S.RefreshSettings(); return end
-    if modifiers[key] or key=="ENTER" or key=="NUMPADENTER" or key=="PRINTSCREEN" then return end
-    window.newKey=(IsAltKeyDown() and "ALT-" or "")..(IsControlKeyDown() and "CTRL-" or "")..(IsShiftKeyDown() and "SHIFT-" or "")..key
-    stopCapture(); S.RefreshSettings()
-end
-local function label(parent,text,x,y,font)
-    local s=parent:CreateFontString(nil,"ARTWORK",font or "GameFontHighlight")
-    s:SetPoint("TOPLEFT",x,y); s:SetJustifyH("LEFT"); s:SetText(text)
-    return s
-end
-local function button(parent,text,width,x,y,click)
-    local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
-    b:SetWidth(width); b:SetHeight(24); b:SetPoint("TOPLEFT",x,y); b:SetText(text); b:SetScript("OnClick",click)
-    return b
-end
-function S.RefreshSettings()
-    if not window then return end
-    local keys={GetBindingKey("KIKITA_WOW_SORT")}
-    for index,key in ipairs(keys) do keys[index]=GetBindingText(key,"KEY_",1) end
-    binding:SetText("Клавиша: "..(#keys>0 and table.concat(keys,", ") or "не назначена"))
-    keyButton:SetText(window.capturing and "Нажмите клавишу…" or (window.newKey and (window.newKey=="" and "Не назначена" or GetBindingText(window.newKey,"KEY_",1)) or "Выбрать клавишу"))
-    local conflict=window.newKey and window.newKey~="" and GetBindingAction(window.newKey)
-    if window.capturing then keyHint:SetText("Нажмите сочетание клавиш. Esc — отмена.")
-    elseif conflict and conflict~="" and conflict~="KIKITA_WOW_SORT" then
-        keyHint:SetText("|cffffaa00Занято: "..(GetBindingText(conflict,"BINDING_NAME_") or conflict)..". Применить — заменить.|r")
-    else keyHint:SetText(window.newKey and "Нажмите «Применить», чтобы сохранить привязку." or "Поддерживаются Ctrl, Alt, Shift и боковые кнопки мыши.") end
-    if viewHint and window.view then viewHint:SetText("Колонки: "..window.view.columns.." · Масштаб: "..math.floor(window.view.scale*100+0.5).."%") end
-    if (window.newKey~=nil or window.viewDirty) and not window.capturing then applyButton:Enable() else applyButton:Disable() end
-    run:SetText(S.IsRunning() and "Остановить" or "Сортировать")
-end
-function S.OpenSettings()
-    if not window then
-        local f=CreateFrame("Frame","KikitaWoWSortWindow",UIParent)
-        window=f; f:Hide();f:SetWidth(400); f:SetHeight(434); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
-        f:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
-        f:SetBackdropColor(0,0,0,1); f:EnableMouse(true); f:SetMovable(true); f:SetClampedToScreen(true)
-        f:RegisterForDrag("LeftButton"); f:SetScript("OnDragStart",f.StartMoving); f:SetScript("OnDragStop",f.StopMovingOrSizing)
-        tinsert(UISpecialFrames,"KikitaWoWSortWindow")
-        local close=CreateFrame("Button",nil,f,"UIPanelCloseButton"); close:SetPoint("TOPRIGHT",-6,-6)
-        label(f,"Инвентарь",22,-20,"GameFontNormalLarge")
-        label(f,"Kikita WoW Inventory · "..S.version,22,-44,"GameFontHighlightSmall")
-        binding=label(f,"",22,-78)
-        keyButton=button(f,"Выбрать клавишу",180,22,-102,function()
-            if InCombatLockdown() then S.Print("Привязки нельзя менять в бою."); return end
-            window.capturing=true; window:EnableKeyboard(true); window.capture:Show(); S.RefreshSettings()
-        end)
-        button(f,"Снять",72,210,-102,function() window.newKey=""; S.RefreshSettings() end)
-        applyButton=button(f,"Применить",94,286,-102,function()
-            local old=S.GetViewSettings()
-            local ok,reason=S.SaveViewSettings(window.view)
-            if ok and window.newKey~=nil then
-                ok,reason=S.SetKey(window.newKey)
-                if not ok then S.SaveViewSettings(old) end
-            end
-            if ok then window.newKey=nil;window.viewDirty=nil else S.Print(reason) end
-            S.RefreshSettings()
-        end)
-        keyHint=label(f,"",22,-136,"GameFontHighlightSmall"); keyHint:SetWidth(356); keyHint:SetHeight(32)
-        f.capture=CreateFrame("Button",nil,f); f.capture:SetAllPoints(f); f.capture:SetFrameLevel(f:GetFrameLevel()+20)
-        f.capture:RegisterForClicks("AnyUp")
-        f.capture:SetScript("OnClick",function(_,mouse) captured(({MiddleButton="BUTTON3",Button4="BUTTON4",Button5="BUTTON5"})[mouse] or "ESCAPE") end)
-        f.capture:Hide()
-        f:SetScript("OnKeyDown",function(_,key) if f.capturing then captured(key) end end)
-        f:SetScript("OnHide",function() stopCapture();window.newKey=nil;window.viewDirty=nil;window.view=nil end)
-        local hint=label(f,"Обычные предметы — в начале, квестовые — в конце.\nСпециальные сумки сортируются отдельно.\nПовторное нажатие останавливает сортировку.",22,-188,"GameFontHighlightSmall")
-        hint:SetWidth(356); hint:SetHeight(48)
-        viewHint=label(f,"",22,-248,"GameFontHighlightSmall")
-        button(f,"Колонки −",82,22,-274,function() window.view.columns=math.max(8,window.view.columns-1);window.viewDirty=true;S.RefreshSettings() end)
-        button(f,"+",34,108,-274,function() window.view.columns=math.min(16,window.view.columns+1);window.viewDirty=true;S.RefreshSettings() end)
-        button(f,"Масштаб −",92,190,-274,function() window.view.scale=math.max(.7,window.view.scale-.1);window.viewDirty=true;S.RefreshSettings() end)
-        button(f,"+",34,286,-274,function() window.view.scale=math.min(1.3,window.view.scale+.1);window.viewDirty=true;S.RefreshSettings() end)
-        run=button(f,"Сортировать",164,22,-342,S.Start)
-        button(f,"Закрыть",164,210,-342,function() f:Hide() end)
-        button(f,"Экспорт",164,22,-380,function() KikitaSettingsIO.OpenTransfer(false,"bag-sort") end)
-        button(f,"Импорт",164,210,-380,function() KikitaSettingsIO.OpenTransfer(true,"bag-sort") end)
-        f:SetScript("OnShow",S.RefreshSettings)
-    end
-    if window:IsShown() then window:Raise();return end
-    window.newKey=nil;window.viewDirty=nil;window.view=S.GetViewSettings(); stopCapture(); S.RefreshSettings(); window:Show(); window:Raise()
-end
-local event=CreateFrame("Frame")
-event:RegisterEvent("UPDATE_BINDINGS")
-event:RegisterEvent("PLAYER_REGEN_DISABLED")
-event:SetScript("OnEvent",function(_,event)
-    if event=="PLAYER_REGEN_DISABLED" then stopCapture() end
-    S.RefreshSettings()
-end)
 function S.ExportSettings()
     local data=S.GetViewSettings();data.keys={GetBindingKey("KIKITA_WOW_SORT")};return data
 end
@@ -137,7 +159,9 @@ function S.PrepareImport(data,schema)
             if not SetBinding(key,command~="" and command or nil) then return nil,"Не удалось восстановить "..key end
         end
         SaveBindings(bindingSet)
-        local ok,reason=S.SaveViewSettings(oldView);S.RefreshSettings();return ok,reason
+        local ok,reason=S.SaveViewSettings(oldView)
+        if window and window:IsShown() then resetDraft() end
+        S.RefreshSettings();return ok,reason
     end
     return {summary="Inventory: "..newView.columns.." колонок; "..(#keys>0 and table.concat(keys,", ") or "без клавиши")..(#conflicts>0 and (". Заменит: "..table.concat(conflicts,", ")) or ""),
         apply=function()
@@ -148,7 +172,9 @@ function S.PrepareImport(data,schema)
             for _,key in ipairs(old) do if not SetBinding(key) then return nil,"Не удалось снять "..key end end
             for _,key in ipairs(keys) do if not SetBinding(key,action) then return nil,"Не удалось назначить "..key end end
             SaveBindings(bindingSet)
-            local ok,reason=S.SaveViewSettings(newView);S.RefreshSettings();return ok,reason
+            local ok,reason=S.SaveViewSettings(newView)
+            if ok and window and window:IsShown() then resetDraft() end
+            S.RefreshSettings();return ok,reason
         end,rollback=restore}
 end
 KikitaAddonsRegistry=KikitaAddonsRegistry or {}

@@ -1,9 +1,11 @@
 local S={version="0.1.0"}
+local UI=KikitaUI
+assert(UI and UI.apiVersion==1,"KikitaUI API 1 required")
 KikitaWoWSort=S
 BINDING_HEADER_KIKITA_WOW="Kikita WoW"
 BINDING_NAME_KIKITA_WOW_SORT="Сортировать сумки"
-local frame=CreateFrame("Frame","KikitaWoWSortEvents")
-local tooltip=CreateFrame("GameTooltip","KikitaWoWSortTooltip",UIParent,"GameTooltipTemplate")
+local frame=UI.Frame("Frame","KikitaWoWSortEvents")
+local tooltip=UI.Frame("GameTooltip","KikitaWoWSortTooltip",UIParent,"GameTooltipTemplate")
 local running,waiting,started,elapsed,moves,noChangeAt
 local questCache={}
 
