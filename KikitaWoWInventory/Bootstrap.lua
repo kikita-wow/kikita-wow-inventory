@@ -1,6 +1,6 @@
 local UI = KikitaUI
 assert(UI and UI.apiVersion == 1, "KikitaUI API 1 required")
-local S = { version = "0.3.0", addon = "KikitaWoWInventory" }
+local S = { version = "0.3.1", addon = "KikitaWoWInventory" }
 KikitaWoWSort = S
 KikitaWoWInventory = S
 BINDING_HEADER_KIKITA_WOW = "Kikita WoW"

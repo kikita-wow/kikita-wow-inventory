@@ -4,7 +4,7 @@
 ## Notes: Unified bags and configurable sorting
 ## Notes-ruRU: Единые сумки и сортировка по схеме
 ## Author: Kikita
-## Version: 0.3.0
+## Version: 0.3.1
 ## X-Kikita-ID: bag-sort
 ## X-Kikita-Settings-Version: 3
 ## SavedVariables: KikitaWoWInventoryDB

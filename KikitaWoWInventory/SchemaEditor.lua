@@ -117,29 +117,37 @@ function E.Create(parent,getDraft,onChange)
             b.code:SetTextColor(c[1]*factor,c[2]*factor,c[3]*factor,1)
         else
             b.tint:Hide()
-            local fg=UI.IsNative() and {1,0.82,0} or p.textMuted
-            b.code:SetTextColor(fg[1],fg[2],fg[3],1)
+            if UI.IsNative() then b.code:SetFontObject("GameFontNormalSmall")
+            else
+                local fg=p.textMuted
+                b.code:SetFontObject("GameFontHighlightSmall")
+                b.code:SetTextColor(fg[1],fg[2],fg[3],1)
+            end
         end
         for _,edge in ipairs(b.edges) do
-            if b.index==selected then
+            if b.index==selected and (not UI.IsNative() or not b.SetSelected) then
                 local a=UI.IsNative() and {1,0.82,0} or p.accentBd
                 edge:SetVertexColor(a[1],a[2],a[3],1);edge:Show()
             else edge:Hide() end
         end
+        if b.SetSelected then b:SetSelected(b.index==selected) end
     end
     local function makeTile()
         local b=UI.Button(grid,{label="",width=48,size="sm",onClick=function(self)
             if self.index then selected=self.index;refresh() end
         end})
-        b.number=UI.Label(b,"",10,"textMuted","GameFontHighlightSmall")
+        -- Decorations sit above the native template's child textures.
+        local overlay=UI.Frame("Frame",nil,b)
+        overlay:SetAllPoints(b);overlay:SetFrameLevel(b:GetFrameLevel()+3)
+        b.number=UI.Label(overlay,"",10,"textMuted","GameFontHighlightSmall")
         b.number:SetPoint("TOPLEFT",4,-2)
-        b.code=b:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        b.code=overlay:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
         b.code:SetPoint("CENTER",0,-2)
-        b.tint=b:CreateTexture(nil,"ARTWORK")
+        b.tint=overlay:CreateTexture(nil,"ARTWORK")
         b.tint:SetPoint("TOPLEFT",3,-3);b.tint:SetPoint("BOTTOMRIGHT",-3,3)
         b.edges={}
         for i=1,4 do
-            local t=b:CreateTexture(nil,"OVERLAY")
+            local t=overlay:CreateTexture(nil,"OVERLAY")
             t:SetTexture("Interface\\Buttons\\WHITE8X8");b.edges[i]=t
         end
         b.edges[1]:SetPoint("TOPLEFT",1,-1);b.edges[1]:SetPoint("TOPRIGHT",-1,-1);b.edges[1]:SetHeight(1)
@@ -147,7 +155,7 @@ function E.Create(parent,getDraft,onChange)
         b.edges[3]:SetPoint("TOPLEFT",1,-1);b.edges[3]:SetPoint("BOTTOMLEFT",1,1);b.edges[3]:SetWidth(1)
         b.edges[4]:SetPoint("TOPRIGHT",-1,-1);b.edges[4]:SetPoint("BOTTOMRIGHT",-1,1);b.edges[4]:SetWidth(1)
         UI.OnTheme(b.tint,function() paintTile(b) end)
-        b.remove=UI.Button(b,{label="x",width=18,height=18,size="sm",variant="danger",onClick=function()
+        b.remove=UI.Button(b,{label="x",width=28,height=28,size="sm",variant="danger",onClick=function()
             local d=getDraft()
             if d and b.index and S.Schema.Clear(d,b.index) then selected=b.index;commit() end
         end})
