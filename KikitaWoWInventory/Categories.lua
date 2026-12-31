@@ -115,7 +115,7 @@ function C.Label(value)
 end
 function C.SortTree()
     return {
-        {label="Название",children={{value="name_asc",label="А → Я"},{value="name_desc",label="Я → А"}}},
+        {label="Название",children={{value="name_asc",label="От А до Я"},{value="name_desc",label="От Я до А"}}},
         {label="Количество",children={{value="qty_asc",label="По возрастанию"},{value="qty_desc",label="По убыванию"}}},
         {label="Редкость",children={{value="rarity_asc",label="По возрастанию"},{value="rarity_desc",label="По убыванию"}}},
         {label="Уровень предмета",children={{value="ilvl_asc",label="По возрастанию"},{value="ilvl_desc",label="По убыванию"}}},

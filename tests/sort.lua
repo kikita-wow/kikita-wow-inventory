@@ -1,5 +1,5 @@
 local root=arg[1]
-KikitaUI={apiVersion=1,Frame=function(_,name)
+KikitaUI={apiVersion=1,RegisterView=function() end,Frame=function(_,name)
     local f={scripts={}}
     function f:SetScript(k,v) self.scripts[k]=v end
     function f:RegisterEvent() end

@@ -22,6 +22,11 @@ function S.LoadInventorySettings()
     active=valid
 end
 function S.CanSaveInventorySettings() return not readOnly end
+function S.GetViewStore()
+    if readOnly then return nil end
+    if not KikitaWoWInventoryDB then S.SaveSettings(S.GetSettings()) end
+    return KikitaWoWInventoryDB
+end
 function S.GetSettings()
     local result=S.Copy(active)
     result.keys={GetBindingKey("KIKITA_WOW_SORT")}

@@ -30,7 +30,12 @@ function D.Open()
         area:SetPoint("TOPLEFT",24,-55)
     end
     area.editBox:SetText(table.concat(D.entries,"\n"))
-    window:Show();window:Raise();area.editBox:SetFocus();area.editBox:HighlightText()
+    window:Show();KikitaUI.FocusDialog(window);area.editBox:SetFocus();area.editBox:HighlightText()
 end
+KikitaUI.RegisterView("inventory-log",S.GetViewStore,function()
+    return KikitaUI.CaptureDialog(window)
+end,function(state)
+    D.Open();KikitaUI.RestoreDialog(window,state)
+end)
 SLASH_KIKITAINVENTORYLOG1="/klog"
 SlashCmdList.KIKITAINVENTORYLOG=D.Open

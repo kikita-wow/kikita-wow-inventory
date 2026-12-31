@@ -102,8 +102,13 @@ end
 function S.OpenInventory()
     if not UIParent:IsShown() then return end
     if CanOpenPanels and not CanOpenPanels() then return end
-    createWindow();window:Show();window:Raise()
+    createWindow();window:Show();UI.FocusDialog(window)
 end
+UI.RegisterView("inventory-bags",S.GetViewStore,function()
+    return UI.CaptureDialog(window)
+end,function(state)
+    S.OpenInventory();UI.RestoreDialog(window,state)
+end)
 function S.CloseInventory() if window then window:Hide() end end
 function S.ToggleInventory()
     if IsOptionFrameOpen and IsOptionFrameOpen() then return end

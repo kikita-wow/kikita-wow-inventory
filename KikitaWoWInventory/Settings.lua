@@ -1,107 +1,123 @@
 local S=KikitaWoWSort
 local UI=KikitaUI
-local window,panels,editor,draft,original,keybind,columns,scale,debug,hint,apply,tab,category,categoryInfo
-local bindingSet,chosenAction,selectedTab
-local function label(parent,text,x,y)
-    local l=UI.Label(parent,text,nil,nil,"GameFontHighlightSmall");l:SetPoint("TOPLEFT",x,y);return l
+local window,settings,schema,editor,tabs,draft,keybind,columns,scale,hint
+local selected="settings"
+local confirm
+local function label(parent,text,x,y,role)
+    local l=UI.Label(parent,text,12,role,"GameFontHighlightSmall")
+    l:SetPoint("TOPLEFT",x,y)
+    return l
 end
-local function btn(parent,text,width,x,y,fn,variant)
-    local b=UI.Button(parent,{label=text,width=width,size="sm",variant=variant,onClick=fn})
-    b:SetPoint("TOPLEFT",x,y);return b
+local function save()
+    if not draft then return false end
+    local ok,reason=S.SaveSettings(draft)
+    if not ok then S.Print(reason or "Не удалось сохранить настройки.");draft=S.GetSettings();return false end
+    return true
 end
-local function update()
-    if not draft then return end
-    local key=draft.keys[1] or ""
-    local occupied=key~="" and GetBindingAction(key) or ""
-    if InCombatLockdown() then hint:SetText("Привязки нельзя менять в бою.")
-    elseif occupied~="" and occupied~="KIKITA_WOW_SORT" then hint:SetText("Занято: "..occupied..". Применение заменит привязку.")
-    else hint:SetText("Текущие клавиши: "..(#original.keys>0 and table.concat(original.keys,", ") or "не назначены")) end
-    if S.SettingsEqual(draft,original) then apply:Disable() else apply:Enable() end
+local function refresh()
+    if not window or not window:IsShown() then return end
+    draft=S.GetSettings()
+    if keybind:GetValue()~=(draft.keys[1] or "") then keybind:SetValue(draft.keys[1] or "") end
+    columns:SetValue(draft.columns);scale:SetValue(math.floor(draft.scale*100+0.5))
+    hint:SetText("Текущие клавиши: "..(#draft.keys>0 and table.concat(draft.keys,", ") or "не назначены"))
+    if editor then editor.Refresh() end
+end
+function S.ResetSettingsDraft() refresh() end
+function S.RefreshSettings() refresh() end
+local function bind(key)
+    local function apply()
+        if InCombatLockdown() then S.Print("Привязки нельзя менять в бою.");return end
+        local data=S.GetSettings()
+        data.keys=key~="" and {key} or {}
+        local plan,reason=S.PrepareImport(data,3)
+        if not plan then S.Print(reason);return end
+        local ok,err=plan.apply()
+        if not ok then S.Print(err or "Не удалось назначить клавишу.") end
+        refresh()
+    end
+    local action=key~="" and (GetBindingAction(key) or "") or ""
+    if action~="" and action~="KIKITA_WOW_SORT" then
+        if not confirm then
+            confirm=UI.Dialog("KikitaInventoryBindingConfirm","Занятая клавиша",360,170)
+            confirm.message=label(confirm,"",16,-62)
+            confirm.message:SetWidth(328);confirm.message:SetJustifyH("LEFT")
+            confirm.yes=UI.Button(confirm,{label="Заменить",width=150,variant="primary",onClick=function()
+                confirm:Hide()
+                if InCombatLockdown() or (GetBindingAction(confirm.key) or "")~=confirm.action then
+                    S.Print("Привязка изменилась. Выберите клавишу заново.");refresh();return
+                end
+                confirm.apply()
+            end})
+            confirm.yes:SetPoint("BOTTOMRIGHT",-16,16)
+        end
+        confirm.key=key;confirm.action=action;confirm.apply=apply
+        confirm.message:SetText(key.." занята: "..action..". Заменить привязку?")
+        confirm:Show();UI.FocusDialog(confirm)
+        keybind:SetValue(draft.keys[1] or "")
+    else apply() end
 end
 local function selectTab(name)
-    selectedTab=name
-    for key,panel in pairs(panels) do if key==name then panel:Show() else panel:Hide() end end
-    for key,b in pairs(tab) do if key==name then b:LockHighlight() else b:UnlockHighlight() end end
-    if name=="schema" and editor then editor.Refresh() end
+    selected=name
+    local isSchema=name=="schema"
+    window:SetSize(isSchema and 680 or 392,isSchema and math.min(650,math.max(300,UIParent:GetHeight()-32)) or 380)
+    if isSchema then schema:SetHeight(math.max(100,window:GetHeight()-167)) end
+    if isSchema then settings:Hide();schema:Show();editor.Refresh()
+    else schema:Hide();settings:Show() end
+    tabs:SetValue(name)
 end
-function S.ResetSettingsDraft()
-    if not window or not window:IsShown() then return end
-    original=S.GetSettings();draft=S.Copy(original);bindingSet=GetCurrentBindingSet();chosenAction=nil
-    keybind:SetValue(draft.keys[1] or "");columns:SetValue(draft.columns);scale:SetValue(draft.scale*100)
-    debug:SetChecked(draft.debug);editor.Reset();update()
-end
-function S.RefreshSettings() if window and window:IsShown() then update() end end
 local function create()
-    window=UI.Dialog("KikitaWoWInventorySettings","Инвентарь",710,510)
-    label(window,"Kikita WoW Inventory · "..S.version,60,-42)
-    panels={};tab={}
-    local names={{"settings","Настройки"},{"window","Окно сумок"},{"schema","Схема"},{"categories","Категории"}}
-    for i,pair in ipairs(names) do
-        local name=pair[1]
-        local p=UI.Frame("Frame",nil,window);p:SetPoint("TOPLEFT",24,-92);p:SetSize(660,355);p:Hide();panels[name]=p
-        tab[name]=btn(window,pair[2],150,24+(i-1)*158,-58,function() selectTab(name) end)
-    end
-    local settings=panels.settings
+    window=UI.Dialog("KikitaWoWInventorySettings","Инвентарь",392,380,"Kikita WoW Inventory — 0.3.0")
+    tabs=UI.Segmented(window,{{"settings","Настройки"},{"schema","Схема сортировки"}},selected,selectTab,360)
+    tabs:SetPoint("TOPLEFT",16,-66)
+    settings=UI.Frame("Frame",nil,window);settings:SetPoint("TOPLEFT",16,-112);settings:SetSize(360,142)
     label(settings,"Клавиша сортировки",0,0)
-    keybind=UI.Keybind(settings,"",function(key)
-        if not draft then return end
-        draft.keys=key~="" and {key} or {};chosenAction=key~="" and (GetBindingAction(key) or "") or nil;update()
-    end,235);keybind:SetPoint("TOPLEFT",0,-22)
-    btn(settings,"Снять",90,244,-22,function() if draft then draft.keys={};chosenAction=nil;keybind:SetValue("");update() end end)
-    hint=label(settings,"",0,-62);hint:SetWidth(600);hint:SetJustifyH("LEFT")
-    debug=UI.Check(settings,"Записывать диагностику сортировки",false,function(v) if draft then draft.debug=v;update() end end)
-    debug:SetPoint("TOPLEFT",0,-103)
-    label(settings,"Лог доступен командой /klog. Запись ограничена 400 строками.",0,-135)
-    local view=panels.window
-    columns=UI.Slider(view,440,"Колонки",8,16,1,10,function(v) if draft then draft.columns=v;editor.Refresh();update() end end)
-    columns:SetPoint("TOPLEFT",0,0)
-    scale=UI.Slider(view,440,"Масштаб окна, %",70,130,5,100,function(v) if draft then draft.scale=v/100;update() end end)
-    scale:SetPoint("TOPLEFT",0,-66)
-    label(view,"Колонки определяют ширину окна и сетку редактора схемы.",0,-130)
-    editor=S.SchemaEditor.Create(panels.schema,function() return draft end,update)
-    local cat=panels.categories
-    label(cat,"Категории из аукционного каталога клиента",0,0)
-    category=UI.Dropdown(cat,360,"quest",function(value)
-        categoryInfo:SetText(S.Categories.Label(value).."\nПравила проверяются сверху вниз. Первое совпадение определяет группу.")
-    end,S.Categories.Tree());category:SetPoint("TOPLEFT",0,-24)
-    categoryInfo=label(cat,"Выберите категорию для просмотра.",0,-70);categoryInfo:SetWidth(620);categoryInfo:SetJustifyH("LEFT")
-    label(cat,"Квестовые определяются по признаку задания, классу и подсказке.",0,-125)
-    label(cat,"Редкость и уровень доступны из данных предмета. Проверка пригодности для класса",0,-150)
-    label(cat,"не выполняется, поскольку клиент не предоставляет полного надёжного признака.",0,-170)
-    apply=UI.Button(window,{label="Применить",width=120,variant="primary",onClick=function()
-        if not draft then return end
-        if not S.SettingsEqual(S.GetSettings(),original) or GetCurrentBindingSet()~=bindingSet then
-            S.Print("Настройки или набор привязок изменились. Откройте окно заново.");return
-        end
-        local changed=not S.SettingsEqual(draft.keys,original.keys)
-        if changed and (InCombatLockdown() or (draft.keys[1] and (GetBindingAction(draft.keys[1]) or "")~=(chosenAction or ""))) then
-            S.Print("Привязка изменилась или начался бой. Выберите клавишу заново.");return
-        end
-        local ok,err
-        if changed then
-            local plan;plan,err=S.PrepareImport(draft,3)
-            if plan then ok,err=plan.apply() end
-        else ok,err=S.SaveSettings(draft) end
-        if ok then S.ResetSettingsDraft() else S.Print(err or "Не удалось применить настройки.") end
-    end});apply:SetPoint("BOTTOMRIGHT",-24,22)
-    local export=UI.Button(window,{label="Экспорт",width=105,onClick=function() KikitaSettingsIO.OpenTransfer(false,"bag-sort") end})
-    export:SetPoint("BOTTOMLEFT",24,22)
-    local import=UI.Button(window,{label="Импорт",width=105,onClick=function() KikitaSettingsIO.OpenTransfer(true,"bag-sort") end})
-    import:SetPoint("LEFT",export,"RIGHT",6,0)
-    window:HookScript("OnHide",function() keybind:CancelCapture();draft=nil end)
+    keybind=UI.Keybind(settings,"",bind,240);keybind:SetPoint("TOPLEFT",0,-20)
+    local clear=UI.Button(settings,{label="Снять",width=110,onClick=function() bind("") end})
+    clear:SetPoint("LEFT",keybind,"RIGHT",8,0)
+    hint=label(settings,"",0,-58,"textMuted")
+    columns=UI.Slider(settings,360,"Колонки",8,16,1,10,function(v)
+        if draft then draft.columns=v;save() end
+    end)
+    columns:SetPoint("TOPLEFT",0,-80)
+    scale=UI.Slider(settings,360,"Масштаб, %",70,130,5,100,function(v)
+        if draft then draft.scale=v/100;save() end
+    end)
+    scale:SetPoint("TOPLEFT",0,-132)
+    schema=UI.Frame("Frame",nil,window);schema:SetPoint("TOPLEFT",16,-112);schema:SetSize(648,440)
+    editor=S.SchemaEditor.Create(schema,function() return draft end,function()
+        if not save() then editor.Refresh() end
+    end)
+    local divider=window:CreateTexture(nil,"ARTWORK")
+    divider:SetHeight(1);divider:SetPoint("BOTTOMLEFT",16,55);divider:SetPoint("BOTTOMRIGHT",-16,55)
+    UI.OnTheme(divider,function() UI.SetSolid(divider,UI.Pal().bdSubtle) end)
+    local ex=UI.Button(window,{label="Экспорт",width=176,onClick=function() KikitaSettingsIO.OpenTransfer(false,"bag-sort") end})
+    ex:SetPoint("BOTTOMLEFT",16,12)
+    local im=UI.Button(window,{label="Импорт",width=176,onClick=function() KikitaSettingsIO.OpenTransfer(true,"bag-sort") end})
+    im:SetPoint("BOTTOMRIGHT",-16,12)
+    window:HookScript("OnHide",function()
+        keybind:CancelCapture();draft=nil
+        if confirm then confirm:Hide() end
+    end)
 end
 function S.OpenSettings(target)
     S.Categories.Build()
     if not window then create() end
-    editor.UpdateCatalog();category:SetItems(S.Categories.Tree())
-    if window:IsShown() then if target and panels[target] then selectTab(target) end;window:Raise();return end
-    S.ResetSettingsDraft()
-    -- ResetSettingsDraft requires a visible window.
-    window:Show();S.ResetSettingsDraft();selectTab(target and panels[target] and target or selectedTab or "settings");window:Raise()
+    editor.UpdateCatalog()
+    if not window:IsShown() then window:Show();refresh() end
+    selectTab(target=="schema" and "schema" or target=="settings" and "settings" or selected)
+    UI.FocusDialog(window)
 end
+UI.RegisterView("inventory-settings",S.GetViewStore,function()
+    local pos=UI.CaptureDialog(window)
+    if pos then pos.tab=selected;if editor and selected=="schema" then pos.scroll=editor.GetScroll() end end
+    return pos
+end,function(state)
+    S.OpenSettings(state.tab);UI.RestoreDialog(window,state)
+    if state.scroll and editor then editor.SetScroll(state.scroll) end
+end)
 local event=UI.Frame("Frame")
 event:RegisterEvent("UPDATE_BINDINGS");event:RegisterEvent("PLAYER_REGEN_DISABLED");event:RegisterEvent("PLAYER_REGEN_ENABLED")
 event:SetScript("OnEvent",function(_,name)
-    if name=="PLAYER_REGEN_DISABLED" and keybind then keybind:CancelCapture() end
-    S.RefreshSettings()
+    if name=="PLAYER_REGEN_DISABLED" and keybind then keybind:CancelCapture();if confirm then confirm:Hide() end end
+    if name=="UPDATE_BINDINGS" then refresh() end
 end)
