@@ -23,6 +23,7 @@ local function object(name)
         Show=function(self) self.shown=true end,Hide=function(self) self.shown=false end,
         IsShown=function(self) return self.shown end,
         GetName=function(self) return self.name end,GetChildren=function() end,
+        GetParent=function(self) self.parent=self.parent or object();return self.parent end,
         GetFontString=function(self) self.font=self.font or object();return self.font end,
     }
     return setmetatable(o,{__index=function(_,key)

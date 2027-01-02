@@ -11,12 +11,20 @@ end
 S.SettingsEqual=same
 function S.ExportSettings() return S.GetSettings() end
 function S.PrepareImport(data,version)
-    if version~=1 and version~=2 and version~=3 then return nil,L("import.version") end
+    if version~=1 and version~=2 and version~=3 and version~=4 then return nil,L("import.version") end
     if type(data)~="table" or type(data.keys)~="table" then return nil,L("import.keys") end
     if not S.CanSaveInventorySettings() then return nil,L("import.locked") end
     local old=S.GetSettings()
     local candidate
-    if version==3 then candidate=data
+    -- What the imported data means: a field it does not have keeps the current value.
+    local function full()
+        local result=S.Copy(data)
+        if result.pinned==nil then result.pinned=S.Copy(old.pinned) end
+        if result.keepOpen==nil then result.keepOpen=old.keepOpen end
+        if result.schemaWindow==nil then result.schemaWindow=S.Copy(old.schemaWindow) end
+        return result
+    end
+    if version>=3 then candidate=full()
     else
         candidate=S.Copy(old);candidate.keys=S.Copy(data.keys)
         if version==2 then candidate.columns=data.columns;candidate.scale=data.scale end
@@ -42,10 +50,10 @@ function S.PrepareImport(data,version)
         return true
     end
     return {
-        summary="Inventory · "..L("count.columns",new.columns)..", "..L("count.slots",#new.slots)..". "..(#conflicts>0 and L("import.replaces",table.concat(conflicts,", ")) or L("import.noConflicts")),
+        summary="Inventory: "..L("count.columns",new.columns)..", "..L("count.slots",#new.slots)..". "..(#conflicts>0 and L("import.replaces",table.concat(conflicts,", ")) or L("import.noConflicts")),
         apply=function()
             if InCombatLockdown() or GetCurrentBindingSet()~=set then return nil,L("import.combat") end
-            if version==3 and not same(data,new) or version<3 and (not same(data.keys,new.keys) or (version==2 and (data.columns~=new.columns or data.scale~=new.scale))) then
+            if version>=3 and not same(full(),new) or version<3 and (not same(data.keys,new.keys) or (version==2 and (data.columns~=new.columns or data.scale~=new.scale))) then
                 return nil,L("import.dataChanged")
             end
             if not same(S.GetSettings(),old) then return nil,L("import.stale") end
@@ -62,6 +70,7 @@ function S.PrepareImport(data,version)
             local ok,reason=S.SaveSettings(new)
             if not ok then return nil,reason end
             applied=true
+            if S.RefreshSchema then S.RefreshSchema(true) end
             if S.ResetSettingsDraft then S.ResetSettingsDraft() end
             return true
             end
@@ -81,4 +90,4 @@ end
 KikitaAddonsRegistry=KikitaAddonsRegistry or {}
 KikitaAddonsRegistry["bag-sort"]={addon="KikitaWoWInventory",title="Kikita WoW Inventory",description=L("addon.description"),
     open=S.OpenSettings and function() S.OpenSettings() end or function() S.OpenSettings() end,
-    settingsVersion=3,exportSettings=S.ExportSettings,prepareImport=S.PrepareImport}
+    settingsVersion=4,exportSettings=S.ExportSettings,prepareImport=S.PrepareImport}

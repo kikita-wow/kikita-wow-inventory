@@ -114,15 +114,17 @@ function P.Build(snapshot,schema)
     end
     return {target=target,ordered=ordered,notes=notes}
 end
-function P.NextMove(snapshot,schema)
+-- busy: slots with a move still on the way; other moves may start meanwhile.
+function P.NextMove(snapshot,schema,busy)
+    busy=busy or {}
     local plan,reason=P.Build(snapshot,schema);if not plan then return nil,reason end
     local slots=snapshot.slots
     -- Merge only exact links in the same explicitly stackable group.
     for _,item in ipairs(plan.ordered) do
         local rule=schema.slots[item.group]
-        if rule.stack and item.max>1 and item.count<item.max then
+        if rule.stack and item.max>1 and item.count<item.max and not busy[item.index] then
             for _,other in ipairs(plan.ordered) do
-                if other.index>item.index and other.group==item.group and other.link==item.link and other.count<other.max and P.Fits(other,slots[item.index]) then
+                if other.index>item.index and not busy[other.index] and other.group==item.group and other.link==item.link and other.count<other.max and P.Fits(other,slots[item.index]) then
                     return {{from=other.index,to=item.index,merge=true}},nil,plan
                 end
             end
@@ -133,25 +135,25 @@ function P.NextMove(snapshot,schema)
         local want,have=plan.target[dest],slots[dest].item
         if want and not equal(want,have) then
             mismatch=true
-            for src=1,#slots do
+            for src=1,busy[dest] and 0 or #slots do
                 local item=slots[src].item
-                if src~=dest and equal(item,want) and not equal(item,plan.target[src]) and P.Fits(item,slots[dest]) then
+                if src~=dest and not busy[src] and equal(item,want) and not equal(item,plan.target[src]) and P.Fits(item,slots[dest]) then
                     if P.Fits(have,slots[src]) then
                         if not have or item.link~=have.link then return {{from=src,to=dest}},nil,plan end
                         -- WoW merges identical links on pickup. Use an empty buffer for a true swap.
-                        for buf=1,#slots do if not slots[buf].item and P.Fits(item,slots[buf]) then
+                        for buf=1,#slots do if not busy[buf] and not slots[buf].item and P.Fits(item,slots[buf]) then
                             return {{from=src,to=buf},{from=dest,to=src},{from=buf,to=dest}},nil,plan
                         end end
                         -- A third, different link can temporarily serve as a buffer in a full bag.
                         for buf=1,#slots do
                             local temp=slots[buf].item
-                            if buf~=src and buf~=dest and temp and temp.link~=item.link and
+                            if buf~=src and buf~=dest and not busy[buf] and temp and temp.link~=item.link and
                                 P.Fits(item,slots[buf]) and P.Fits(temp,slots[src]) and P.Fits(temp,slots[dest]) then
                                 return {{from=src,to=buf},{from=dest,to=src},{from=buf,to=dest}},nil,plan
                             end
                         end
                     elseif have then
-                        for buf=1,#slots do if not slots[buf].item and P.Fits(have,slots[buf]) then
+                        for buf=1,#slots do if not busy[buf] and not slots[buf].item and P.Fits(have,slots[buf]) then
                             return {{from=dest,to=buf},{from=src,to=dest}},nil,plan
                         end end
                     end

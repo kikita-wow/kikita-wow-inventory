@@ -30,6 +30,11 @@ function GetContainerItemInfo(b,s)
     local v=bags[b][s];if v then return 1,v.n,locked,1,nil,nil,v.id end
 end
 function GetContainerItemQuestInfo() return false end
+-- "Quest" is needed by a quest in the log; class alone does not count.
+local objective="Quest: 0/1"
+function GetNumQuestLogEntries() return 1 end
+function GetNumQuestLeaderBoards() return 1 end
+function GetQuestLogLeaderBoard() return objective,"item" end
 function CursorHasItem() return cursor~=nil end
 function GetCursorInfo() if cursor then return "item" end end
 function InCombatLockdown() return combat end
@@ -67,7 +72,27 @@ d.slots[4]={kind="rule",category={kind="auction",class=1,sub=1},rarity="all",sor
 d.slots[5]={kind="rule",category={kind="quest"},rarity="all",sort="name_asc",stack=true}
 d.slots[12]={kind="other",sort="name_asc",stack=true}
 assert(S.SaveSettings(d))
-put(1,"q");put(2,"p",3);put(4,"a");put(6,"b");put(8,"p",4);put(9,"x",2)
+put(1,"q")
+S.Categories.ResetCache();assert(S.Categories.ReadItem(0,1,"q",1).quest)
+objective="Other: 0/1";S.Categories.ResetCache();assert(not S.Categories.ReadItem(0,1,"q",1).quest,"class alone")
+objective="Quest: 1/1";S.Categories.ResetCache()
+-- A folded section hides its quests; they are read unfolded and folded back.
+do
+    local folded,unfolds,count,leaders=true,0,GetNumQuestLogEntries,GetNumQuestLeaderBoards
+    function GetNumQuestLogEntries() return folded and 1 or 2 end
+    function GetNumQuestLeaderBoards(i) return i==2 and 1 or 0 end
+    function GetQuestLogTitle(i) if i==1 then return "Zone",0,nil,0,true,folded end return "Task",1,nil,0,false,false end
+    function ExpandQuestHeader() folded=false;unfolds=unfolds+1 end
+    function CollapseQuestHeader(i) assert(i==1);folded=true end
+    local now=clock;clock=100
+    for _=1,3 do S.Categories.ResetCache();assert(S.Categories.ReadItem(0,1,"q",1).quest) end
+    assert(folded and unfolds==1,"one unfold per second, folded back")
+    clock=102;S.Categories.ResetCache();assert(S.Categories.ReadItem(0,1,"q",1).quest and unfolds==2)
+    -- A quest taken within that second is read at once.
+    folded=true;S.Categories.QuestsChanged();assert(S.Categories.ReadItem(0,1,"q",1).quest and unfolds==3 and folded)
+    clock=now;GetNumQuestLogEntries,GetNumQuestLeaderBoards,GetQuestLogTitle=count,leaders,nil;S.Categories.ResetCache()
+end
+put(2,"p",3);put(4,"a");put(6,"b");put(8,"p",4);put(9,"x",2)
 local old=totals();S.Start();finish();preserve(old)
 assert(bags[0][1].id=="a" and bags[0][2].id=="b" and not bags[0][3])
 assert(bags[0][4].id=="p" and bags[0][4].n==7 and bags[0][5].id=="x" and bags[0][6].id=="q")
@@ -84,5 +109,56 @@ reset();put(1,"a");cursor={id="p",n=1};S.Start();assert(not S.IsRunning() and op
 reset();put(1,"a");locked=true;S.Start();assert(not S.IsRunning() and ops==0)
 reset();put(1,"a");unloaded=true;S.Start();assert(not S.IsRunning() and ops==0)
 reset();put(1,"q");put(2,"a");S.Start();combat=true;tick();assert(not S.IsRunning() and ops==0)
-assert(not S.Schema.Clear(d,12));assert(S.Schema.Swap(d,12,8));assert(S.Schema.Resize(d,8))
+assert(not S.Schema.Clear(d,12));assert(S.Schema.Swap(d,12,8));assert(S.Schema.Add(d)==13 and S.Schema.Validate(d))
+assert(S.Schema.Remove(d,13) and #d.slots==12)
+for i,slot in ipairs(d.slots) do if slot.kind=="other" then assert(not S.Schema.Remove(d,i)) end end
+assert(#S.Schema.Default().slots==10)
+-- A pinned cell keeps its item and stays out of the plan.
+reset();S.Categories.Build()
+local pins=S.GetSettings();pins.pinned={"0:3"};assert(S.SaveSettings(pins))
+put(3,"h",4);put(5,"q");put(6,"h",2);old=totals();S.Start();finish();preserve(old)
+assert(bags[0][3].id=="h" and bags[0][3].n==4,"pinned item was touched")
+assert(not bags[0][5] and not bags[0][6],"the rest is sorted around the pin")
+pins.pinned={};assert(S.SaveSettings(pins))
+local bad=S.GetSettings();bad.pinned={"0:1","0:1"};assert(not S.Schema.Validate(bad))
+bad.pinned={"9:1"};assert(not S.Schema.Validate(bad))
+-- Independent moves are sent together, without waiting for each other.
+reset();S.Categories.Build()
+assert(S.SaveSettings(S.Schema.Default(12)))
+put(7,"q");put(8,"h");put(9,"b");put(10,"a");put(11,"p");put(12,"x")
+old=totals();S.Start();tick();assert(ops>=8,"one move per tick: "..ops);finish();preserve(old)
+-- A slow server: slots stay locked and change only a few ticks later.
+local slowOps=PickupContainerItem
+local function copy() local out={};for bag,list in pairs(bags) do out[bag]={};for s,v in pairs(list) do out[bag][s]={id=v.id,n=v.n} end end;return out end
+for run=1,40 do
+    reset()
+    for i=1,12 do if math.random()<.8 then put(i,({"a","b","p","q","h","x"})[math.random(6)],1) end end
+    old=totals()
+    local real,shown,lockedAt=bags,nil,{}
+    shown=copy()
+    local realInfo,realPick=GetContainerItemInfo,PickupContainerItem
+    GetContainerItemInfo=function(b,s)
+        local v=shown[b][s];local lock=lockedAt[b..":"..s]
+        if v then return 1,v.n,lock,1,nil,nil,v.id end
+        return nil,nil,lock
+    end
+    local delay,queue=0,{}
+    PickupContainerItem=function(b,s)
+        assert(not lockedAt[b..":"..s],"moved a locked slot")
+        realPick(b,s);queue[#queue+1]=b..":"..s
+        if not cursor then for _,key in ipairs(queue) do lockedAt[key]=true end;queue={};delay=3 end
+    end
+    S.Start()
+    for i=1,900 do
+        if not S.IsRunning() then break end
+        delay=delay-1
+        if delay<=0 then shown=copy();lockedAt={} end
+        tick()
+    end
+    assert(not S.IsRunning(),"slow server: not finished")
+    GetContainerItemInfo,PickupContainerItem=realInfo,realPick
+    local left,why=S.Planner.NextMove(S.Snapshot(),S.GetSettings())
+    assert(not left and not why,"slow server: stopped unsorted, run "..run)
+    preserve(old)
+end
 print("PASS: 150 randomized inventories, custom rules, stacks, skip, special bags, safety")

@@ -46,6 +46,8 @@ function methods:Show()
     self.shown=true
     if not visible and self:IsShown() then visibility(self,"OnShow") end
 end
+function methods:CreateAnimationGroup() return object(self,regions) end
+function methods:CreateAnimation() return object(self,regions) end
 function methods:CreateTexture() return object(self,regions) end
 function methods:CreateFontString() return object(self,regions) end
 function methods:GetFont() return "Font",12,"" end
@@ -59,6 +61,7 @@ UIParent=CreateFrame("Frame","UIParent")
 UISpecialFrames={}
 local combat=false
 function InCombatLockdown() return combat end
+function GetTime() return 0 end
 function IsAltKeyDown() return false end
 function IsControlKeyDown() return false end
 function IsShiftKeyDown() return false end
@@ -102,6 +105,7 @@ function methods:SetWidth(v) self.width=v end
 function methods:SetHeight(v) self.height=v end
 function methods:SetSize(w,h) self.width=w;self.height=h end
 function methods:GetText() return self.text or "" end
+function methods:SetPoint(...) self.point={...} end
 function methods:GetPoint() return "CENTER",UIParent,"CENTER",0,0 end
 function methods:GetEffectiveScale() return 1 end
 function methods:GetLeft() return 0 end
@@ -131,7 +135,7 @@ end
 function loadAddon()
     local root=arg[1]
     for _,f in ipairs({"enUS","ruRU"}) do assert(loadfile(root.."Locales/"..f..".lua"))("KikitaWoWInventory",ns) end
-    for _,f in ipairs({"Bootstrap","Schema","Categories","Planner","Config","SettingsData","Diagnostics","Sort","SchemaEditor","Settings","Inventory"}) do
+    for _,f in ipairs({"Bootstrap","Schema","Categories","Planner","Config","SettingsData","Diagnostics","Sort","Bags","SchemaView","Window","Options","Inventory"}) do
         assert(loadfile(root..f..".lua"))("KikitaWoWInventory",ns)
     end
 end

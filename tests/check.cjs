@@ -15,7 +15,7 @@ for (const line of toc.split(/\r?\n/)) {
     if (!fs.existsSync(full)) throw Error('Missing TOC file: ' + file);
     if (file.endsWith('.lua')) parse.parse(fs.readFileSync(full, 'utf8'), { luaVersion: '5.1' });
 }
-for (const name of ['sort', 'inventory', 'settings', 'native-ui', 'schema-editor']) {
+for (const name of ['sort', 'inventory', 'settings', 'native-ui']) {
     const source = fs.readFileSync(path.join(__dirname, name + '.lua'), 'utf8');
     parse.parse(source, { luaVersion: '5.1' });
     const L = lauxlib.luaL_newstate();

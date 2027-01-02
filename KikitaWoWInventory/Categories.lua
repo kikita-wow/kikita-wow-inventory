@@ -1,8 +1,7 @@
 local S=KikitaWoWSort
 local L=S.L
 local C={};S.Categories=C
-local classes,byName,subNames,questCache,ambiguousSubs={},{},{},{},{}
-local tooltip
+local classes,byName,subNames,ambiguousSubs={},{},{},{}
 function C.Build()
     classes,byName,subNames,ambiguousSubs={},{},{},{}
     if not GetAuctionItemClasses then return false end
@@ -25,28 +24,66 @@ function C.Build()
     end
     return #classes>0
 end
-function C.ResetCache() questCache={} end
-local function isQuest(bag,slot,link,class)
-    if GetContainerItemQuestInfo then
-        local flagged,id=GetContainerItemQuestInfo(bag,slot)
-        if flagged or id then return true end
+local needed
+function C.ResetCache() needed=nil end
+-- Item names the quests in the log ask for, and the items they hand out to use.
+local function readQuests(names)
+    for quest=1,(GetNumQuestLogEntries and GetNumQuestLogEntries() or 0) do
+        for objective=1,(GetNumQuestLeaderBoards(quest) or 0) do
+            local text,kind=GetQuestLogLeaderBoard(objective,quest)
+            local name=kind=="item" and text and text:match("^(.-)%s*:%s*%d+%s*/%s*%d+$")
+            if name then names[name]=true end
+        end
+        local link=GetQuestLogSpecialItemInfo and GetQuestLogSpecialItemInfo(quest)
+        local name=link and link:match("%[(.-)%]")
+        if name then names[name]=true end
     end
-    -- The 3.3.5 auction class 12 is Quest. Compare the localized client label.
-    if classes[12] and class==classes[12] then return true end
-    if questCache[link]~=nil then return questCache[link] end
-    if not tooltip and KikitaUI and UIParent then tooltip=KikitaUI.Frame("GameTooltip","KikitaInventoryScanTooltip",UIParent,"GameTooltipTemplate") end
-    if not tooltip then return false end
-    tooltip:SetOwner(UIParent,"ANCHOR_NONE");tooltip:ClearLines();tooltip:SetBagItem(bag,slot)
-    local found=false
-    for i=1,tooltip:NumLines() do
-        local line=_G["KikitaInventoryScanTooltipTextLeft"..i]
-        local text=line and line:GetText()
-        if text and ((ITEM_BIND_QUEST and text:find(ITEM_BIND_QUEST,1,true)) or
-            (ITEM_STARTS_QUEST and text:find(ITEM_STARTS_QUEST,1,true))) then found=true;break end
+end
+-- Titles of the sections the player folded in the quest log. The game lists no
+-- quests under them.
+local function foldedSections()
+    local titles,any={},false
+    for index=1,(GetQuestLogTitle and GetNumQuestLogEntries() or 0) do
+        local title,_,_,_,header,folded=GetQuestLogTitle(index)
+        if header and folded then titles[title]=true;any=true end
     end
-    local lines=tooltip:NumLines();tooltip:Hide()
-    if lines>0 then questCache[link]=found end
-    return found
+    return titles,any
+end
+-- Unfolds everything, reads and folds the same sections back within one frame.
+-- Doing that raises QUEST_LOG_UPDATE, which redraws the bags, so the result is
+-- kept for a second: a redraw must not unfold again.
+local unfolded,unfoldedAt
+local function readFolded(titles)
+    if unfolded and GetTime()-unfoldedAt<1 then return unfolded end
+    unfolded,unfoldedAt={},GetTime()
+    local selected=GetQuestLogSelection and GetQuestLogSelection()
+    ExpandQuestHeader(0)
+    readQuests(unfolded)
+    -- From the bottom up, so that the lines above keep their numbers.
+    for index=GetNumQuestLogEntries(),1,-1 do
+        local title,_,_,_,header=GetQuestLogTitle(index)
+        if header and titles[title] then CollapseQuestHeader(index) end
+    end
+    if selected then SelectQuestLogEntry(selected) end
+    return unfolded
+end
+-- A quest was taken, handed in or moved on: what was read is out of date.
+-- Unfolding does not raise that event, so this cannot loop.
+function C.QuestsChanged() needed,unfolded=nil,nil end
+local function neededNames()
+    if needed then return needed end
+    local titles,any=foldedSections()
+    if any then needed=readFolded(titles) else needed={};readQuests(needed) end
+    return needed
+end
+-- A quest item is one the game marks as such or a quest in the log needs now.
+-- The item's class is not enough: it also covers leftovers of any past quest.
+-- Returns: quest item, whether it starts a quest not yet taken.
+function C.IsQuest(bag,slot,name)
+    local flagged,id,active
+    if GetContainerItemQuestInfo then flagged,id,active=GetContainerItemQuestInfo(bag,slot) end
+    if flagged or id then return true,id and not active and true or false end
+    return name~=nil and neededNames()[name]==true,false
 end
 function C.ReadItem(bag,slot,link,count)
     local name,_,quality,level,_,class,sub,maximum,equip=GetItemInfo(link)
@@ -58,7 +95,7 @@ function C.ReadItem(bag,slot,link,count)
     end
     local family=GetItemFamily and GetItemFamily(link) or nil
     return {name=name,link=link,count=count or 1,quality=quality,level=level,max=maximum,
-        class=classId,sub=subId,quest=isQuest(bag,slot,link,class),family=family,equip=equip}
+        class=classId,sub=subId,quest=C.IsQuest(bag,slot,name),family=family,equip=equip}
 end
 function C.Matches(item,rule)
     if rule.kind~="rule" then return false end
