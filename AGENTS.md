@@ -12,7 +12,7 @@
 
 ## Где что лежит
 
-- Исходники — `KikitaWoWInventory/`: окно `Inventory.lua`, настройки `Config.lua` (`KikitaWoWInventoryDB`), сортировка `Sort.lua`.
+- Исходники — `KikitaWoWInventory/`: окно `Window.lua`, ячейки и поиск `Bags.lua`, редактор схемы `SchemaView.lua`, окно настроек `Options.lua`, команды сумок `Inventory.lua`, хранение `Config.lua` (`KikitaWoWInventoryDB`), сортировка `Sort.lua`.
 - `Lib` — копии из `.github/shared`, `Locales` — тексты.
 
 ## Особенности
@@ -28,7 +28,7 @@
 ## Проверка
 
 ```
-uv run --no-project --with lupa python tools/check.py KikitaWoWInventory --test tests/sort.lua --test tests/inventory.lua --test tests/locale.lua
+uv run --no-project --with lupa python tools/check.py KikitaWoWInventory --test tests/sort.lua --test tests/settings.lua --test tests/inventory.lua --test tests/locale.lua
 python tools/package.py KikitaWoWInventory KikitaWoWInventory dist/kikita-wow-inventory.zip
 ```
 
