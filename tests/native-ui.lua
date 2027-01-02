@@ -1,6 +1,6 @@
 local root=arg[1]
 assert(loadfile(root.."../tests/ui-fixture.lua"))()
-assert(loadfile(root.."Lib/UI.lua"))("KikitaWoWInventory")
+loadLib()
 assert(KikitaUI.IsNative())
 loadAddon()
 KikitaWoWSort.OpenSettings("schema")

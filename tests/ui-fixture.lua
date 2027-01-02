@@ -75,6 +75,7 @@ function GetCurrentBindingSet() return 1 end
 function SetBinding(key,command) keys[key]=command;return true end
 function SaveBindings() end
 
+function GetLocale() return "enUS" end
 SlashCmdList={};tinsert=table.insert
 function UIDropDownMenu_SetWidth() end
 function UIDropDownMenu_Initialize() end
@@ -123,9 +124,14 @@ function SetItemButtonDesaturated() end
 function ContainerFrame_UpdateCooldown() end
 GameTooltip=CreateFrame("GameTooltip")
 DEFAULT_CHAT_FRAME={AddMessage=function() end}
+ns={}
+function loadLib()
+    for _,f in ipairs({"Locale","Locale-enUS","Locale-ruRU","UI"}) do assert(loadfile(arg[1].."Lib/"..f..".lua"))() end
+end
 function loadAddon()
     local root=arg[1]
+    for _,f in ipairs({"enUS","ruRU"}) do assert(loadfile(root.."Locales/"..f..".lua"))("KikitaWoWInventory",ns) end
     for _,f in ipairs({"Bootstrap","Schema","Categories","Planner","Config","SettingsData","Diagnostics","Sort","SchemaEditor","Settings","Inventory"}) do
-        assert(loadfile(root..f..".lua"))()
+        assert(loadfile(root..f..".lua"))("KikitaWoWInventory",ns)
     end
 end

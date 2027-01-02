@@ -1,6 +1,7 @@
 local UI=KikitaUI
 assert(UI and UI.apiVersion==1,"KikitaUI API 1 required")
 local S=KikitaWoWSort
+local L=S.L
 KikitaWoWInventory=S
 S.addon="KikitaWoWInventory"
 local window,content,status,sortButton
@@ -24,7 +25,7 @@ local function itemButton(bag,slot)
         for _,event in ipairs({"OnClick","OnDragStart","OnReceiveDrag"}) do
             local handler=b:GetScript(event)
             if handler then b:SetScript(event,function(self,...)
-                if S.IsRunning() then S.Stop("Сортировка остановлена: ручное действие.") end
+                if S.IsRunning() then S.Stop(L("stop.manual")) end
                 return handler(self,...)
             end) end
         end
@@ -74,19 +75,19 @@ function S.RefreshInventory()
     local scale=math.min(view.scale,availableHeight/(rows*40+124))
     window:SetScale(math.max(0.4,scale));window:SetWidth(view.columns*40+36);window:SetHeight(rows*40+124)
     content:SetWidth(view.columns*40);content:SetHeight(rows*40)
-    status:SetText((S.IsRunning() and "Сортировка… · " or "").."Свободно: "..free.." / "..total)
-    sortButton:SetText(S.IsRunning() and "Стоп" or "Сортировать")
+    status:SetText((S.IsRunning() and (L("bags.sorting").." · ") or "")..L("bags.free",free,total))
+    sortButton:SetText(S.IsRunning() and L("button.stop") or L("button.sort"))
     dirty=false
 end
 local function createWindow()
     if window then return end
     local f=UI.Dialog("KikitaWoWInventoryWindow","Kikita WoW Inventory",440,320)
     window=f
-    local gear=UI.Button(f,{label="Настройки",width=90,onClick=function() S.OpenSettings() end})
+    local gear=UI.Button(f,{label=L("button.settings"),width=90,onClick=function() S.OpenSettings() end})
     gear:SetPoint("TOPRIGHT",-34,-42)
-    sortButton=UI.Button(f,{label="Сортировать",width=116,variant="primary",onClick=function() S.Start();S.RefreshInventory() end})
+    sortButton=UI.Button(f,{label=L("button.sort"),width=116,variant="primary",onClick=function() S.Start();S.RefreshInventory() end})
     sortButton:SetPoint("TOPLEFT",18,-42)
-    local schema=UI.Button(f,{label="Схема",width=68,onClick=function() S.OpenSettings("schema") end})
+    local schema=UI.Button(f,{label=L("button.schema"),width=68,onClick=function() S.OpenSettings("schema") end})
     schema:SetPoint("LEFT",sortButton,"RIGHT",6,0)
     content=UI.Frame("Frame",nil,f);content:SetPoint("TOPLEFT",18,-82)
     status=UI.Label(f,"",nil,nil,"GameFontHighlightSmall");status:SetPoint("BOTTOMLEFT",18,18)
@@ -95,7 +96,7 @@ local function createWindow()
         S.SavePosition({point=point,relativePoint=relativePoint,x=x,y=y})
     end)
     f:HookScript("OnShow",function() S.RefreshInventory();highlightBags(true);PlaySound("igBackPackOpen") end)
-    f:HookScript("OnHide",function() highlightBags(false);GameTooltip:Hide();if S.IsRunning() then S.Stop("Сортировка остановлена: инвентарь закрыт.") end end)
+    f:HookScript("OnHide",function() highlightBags(false);GameTooltip:Hide();if S.IsRunning() then S.Stop(L("stop.closed")) end end)
     local p=S.GetPosition()
     if p then f:ClearAllPoints();f:SetPoint(p.point,UIParent,p.relativePoint,p.x,p.y) end
 end
@@ -120,7 +121,7 @@ function S.InstallBagCommands()
     -- Other bag replacements may own these commands. Do not compete with them;
     -- /kiinv still opens this independent window without a dependency.
     for _,addon in ipairs({"Bagnon","OneBag3","ArkInventory","AdiBags","Combuctor"}) do
-        if IsAddOnLoaded(addon) then S.Print("Отключите "..addon..", чтобы Inventory открывался обычной клавишей сумок. Пока доступна /kiinv.");return end
+        if IsAddOnLoaded(addon) then S.Print(L("bags.conflict",addon));return end
     end
     installed=true
     for _,name in ipairs({"OpenBag","CloseBag","ToggleBag","OpenBackpack","CloseBackpack","ToggleBackpack","OpenAllBags","CloseAllBags"}) do originals[name]=_G[name] end
@@ -149,7 +150,7 @@ local stopEvents={BANKFRAME_OPENED=true,MERCHANT_SHOW=true,MAIL_SHOW=true,TRADE_
 for _,name in ipairs({"PLAYER_LOGIN","BAG_UPDATE","ITEM_LOCK_CHANGED","BAG_UPDATE_COOLDOWN","PLAYER_REGEN_DISABLED","UNIT_QUEST_LOG_CHANGED","DISPLAY_SIZE_CHANGED","BANKFRAME_OPENED","MERCHANT_SHOW","MAIL_SHOW","TRADE_SHOW","AUCTION_HOUSE_SHOW"}) do events:RegisterEvent(name) end
 events:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_LOGIN" then S.LoadInventorySettings();S.InstallBagCommands() end
-    if stopEvents[event] and S.IsRunning() then S.Stop("Сортировка остановлена: открыт другой контейнер или торговля.") end
+    if stopEvents[event] and S.IsRunning() then S.Stop(L("stop.container")) end
     if window and window:IsShown() then
         dirty=true
         events:SetScript("OnUpdate",function(self)

@@ -1,4 +1,5 @@
 local S=KikitaWoWSort
+local L=S.L
 local P={};S.Planner=P
 local function band(a,b)
     if bit and bit.band then return bit.band(a,b) end
@@ -84,7 +85,7 @@ function P.Build(snapshot,schema)
     local free,target,notes={}, {},{}
     for i=1,#slots do free[i]=true end
     local feasible=feasibility(ordered,slots)
-    if not feasible(1,free) then return nil,"Для предметов нет допустимого размещения." end
+    if not feasible(1,free) then return nil,L("plan.noFit") end
     local cursor,idx=1,1
     for _,token in ipairs(tokens) do
         if not token then
@@ -94,7 +95,7 @@ function P.Build(snapshot,schema)
                 if feasible(idx,free) then chosen=i;break end
                 free[i]=true
             end end
-            if chosen then cursor=chosen+1 else notes[#notes+1]="Пропуск не помещается." end
+            if chosen then cursor=chosen+1 else notes[#notes+1]=L("plan.skip") end
         else
             local chosen
             for pass=1,2 do
@@ -107,7 +108,7 @@ function P.Build(snapshot,schema)
                 end end
                 if chosen then break end
             end
-            if not chosen then return nil,"Не удалось построить допустимую раскладку." end
+            if not chosen then return nil,L("plan.failed") end
             target[chosen]=token;cursor=math.max(cursor,chosen+1);idx=idx+1
         end
     end
@@ -158,6 +159,6 @@ function P.NextMove(snapshot,schema)
             end
         end
     end
-    if mismatch then return nil,"Раскладка недостижима без совместимой свободной ячейки. Предметы сохранены.",plan end
+    if mismatch then return nil,L("plan.stuck"),plan end
     return nil,nil,plan
 end

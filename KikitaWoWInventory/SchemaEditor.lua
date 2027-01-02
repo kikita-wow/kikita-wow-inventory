@@ -1,15 +1,22 @@
 local S=KikitaWoWSort
 local UI=KikitaUI
+local L=S.L
 local E={};S.SchemaEditor=E
 
-local abbreviations={
-    ["Оружие"]="ОРУ",["Броня"]="БРО",["Доспехи"]="БРО",["Расходуемые"]="РАС",
-    ["Хозяйственные товары"]="ТВР",["Товары"]="ТВР",["Прочее"]="ПРЧ",
-    ["Одежда"]="ОДЖ",["Мечи"]="МЕЧ",["Топоры"]="ТОП",["Кинжалы"]="КИН",
-    ["Посохи"]="ПОС",["Луки"]="ЛУК",["Щиты"]="ЩИТ",["Ткань"]="ТКН",
-    ["Кожа"]="КОЖ",["Кольчуга"]="КЛЧ",["Латы"]="ЛАТ",["Зелья"]="ЗЕЛ",
-    ["Эликсиры"]="ЭЛК",["Бинты"]="БИН",["Свитки"]="СВИ",["Еда и напитки"]="ЕДА",
-}
+-- Client item names come from Locales; unknown ones are shortened from the name.
+local abbreviations,groups={},{}
+for _,game in ipairs(S.game) do
+    for name,code in pairs(game.abbreviations) do abbreviations[name]=code end
+    for name,group in pairs(game.groups) do groups[name]=group end
+end
+local function shorten(name)
+    local code,count="",0
+    for char in name:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        if not char:find("^[%s%p]") then code=code..(#char==1 and char:upper() or char);count=count+1 end
+        if count==3 then break end
+    end
+    return code
+end
 local colors={
     quest={0.92,0.70,0.05},quality={0.66,0.33,0.97},other={0.48,0.54,0.62},
     skip={0.52,0.56,0.64},weapon={0.23,0.51,0.96},armor={0.08,0.72,0.65},
@@ -20,24 +27,24 @@ local function label(parent,text,x,y,color,font)
     l:SetPoint("TOPLEFT",x,y);return l
 end
 local function catalogInfo(rule)
-    if rule.kind=="other" then return "ОСТ","other" end
+    if rule.kind=="other" then return L("code.other"),"other" end
     if rule.kind=="skip" then return "—","skip" end
     if rule.kind~="rule" then return "","empty" end
     local c=rule.category
-    if c.kind=="quest" then return "КВ","quest" end
-    if c.kind=="quality" then return "Р"..tostring(rule.rarity),"quality" end
+    if c.kind=="quest" then return L("code.quest"),"quest" end
+    if c.kind=="quality" then return L("code.quality",tostring(rule.rarity)),"quality" end
     local value=S.Categories.Value(c,rule.rarity)
     local path=S.Categories.Label(value)
     local root,sub=path:match("^(.-) / (.+)$")
     root=root or path
-    local group=({["Оружие"]="weapon",["Броня"]="armor",["Доспехи"]="armor",
-        ["Расходуемые"]="consumable",["Хозяйственные товары"]="trade",["Товары"]="trade"})[root] or "misc"
-    local code=(sub and abbreviations[sub]) or abbreviations[root] or ("К"..c.class..(c.sub and "/"..c.sub or ""))
+    local name=sub or root
+    local code=abbreviations[name] or abbreviations[root] or shorten(name)
+    local group=groups[root] or "misc"
     return code,group
 end
 local function ruleLabel(r)
     if r.kind=="rule" then return S.Categories.Label(S.Categories.Value(r.category,r.rarity)) end
-    return ({other="Остальное",skip="Пропуск клетки",empty="Пустая ячейка"})[r.kind] or ""
+    return (r.kind=="other" or r.kind=="skip" or r.kind=="empty") and L("slot."..r.kind) or ""
 end
 
 function E.Create(parent,getDraft,onChange)
@@ -73,11 +80,11 @@ function E.Create(parent,getDraft,onChange)
         onChange()
         refresh()
     end
-    local sync=UI.Button(content,{label="Синхронизировать с сумками",width=205,size="sm",variant="primary",onClick=function()
+    local sync=UI.Button(content,{label=L("editor.sync"),width=205,size="sm",variant="primary",onClick=function()
         local d=getDraft();if not d then return end
         local n=0
         for bag=0,4 do n=n+(GetContainerNumSlots(bag) or 0) end
-        if n<1 then S.Print("Размер сумок пока недоступен.");return end
+        if n<1 then S.Print(L("editor.noSize"));return end
         local result,err=S.Schema.Resize(d,n)
         if not result then S.Print(err);return end
         d.slots=result.slots
@@ -91,7 +98,7 @@ function E.Create(parent,getDraft,onChange)
     UI.OnTheme(count,function()
         local p=UI.Pal();UI.Surface(count,10,p.accentSoft,p.accentBd)
     end)
-    local reset=UI.Button(content,{label="Сбросить схему",width=116,size="sm",variant="ghost",onClick=function()
+    local reset=UI.Button(content,{label=L("editor.reset"),width=116,size="sm",variant="ghost",onClick=function()
         local d=getDraft();if not d then return end
         local defaults=S.Schema.Default(#d.slots,d.columns,d.scale,d.keys).slots
         if #d.slots==1 then defaults[2]=nil end
@@ -99,7 +106,7 @@ function E.Create(parent,getDraft,onChange)
         selected=1;cancelDrag();commit()
     end})
     reset:SetPoint("TOPRIGHT",0,0)
-    label(content,"Перетаскивайте ячейки мышью, наведите для крестика удаления. «ОСТ» можно только переместить.",0,-42)
+    label(content,L("editor.help"),0,-42)
     local grid=UI.Frame("Frame",nil,content)
     grid:SetPoint("TOPLEFT",0,-66)
     UI.OnTheme(grid,function()
@@ -199,7 +206,7 @@ function E.Create(parent,getDraft,onChange)
         local p=UI.Pal();UI.Surface(inspector,10,p.bgPanel,p.bdStrong)
     end)
     local heading=label(inspector,"",14,-12,"textMain")
-    local catLabel=label(inspector,"Категория и подкатегория",14,-39)
+    local catLabel=label(inspector,L("editor.category"),14,-39)
     local category=UI.Dropdown(inspector,608,"empty",function(value)
         local d=getDraft();local old=d and d.slots[selected]
         if not old or old.kind=="other" then return end
@@ -211,9 +218,9 @@ function E.Create(parent,getDraft,onChange)
         commit()
     end,S.Categories.Tree())
     category:SetPoint("TOPLEFT",14,-56)
-    local rarityLabel=label(inspector,"Фильтр редкости",14,-98)
-    local sortLabel=label(inspector,"Сортировка внутри группы",322,-98)
-    local rarityItems={{value="all",label="Любая редкость"}}
+    local rarityLabel=label(inspector,L("editor.rarity"),14,-98)
+    local sortLabel=label(inspector,L("editor.sort"),322,-98)
+    local rarityItems={{value="all",label=L("editor.anyRarity")}}
     for i=0,7 do rarityItems[#rarityItems+1]={value=tostring(i),label=(_G["ITEM_QUALITY"..i.."_DESC"] or tostring(i)).." ("..i..")"} end
     local rarity=UI.Dropdown(inspector,294,"all",function(value)
         local d=getDraft();local r=d and d.slots[selected]
@@ -227,13 +234,13 @@ function E.Create(parent,getDraft,onChange)
         if r and (r.kind=="rule" or r.kind=="other") then r.sort=value;commit() end
     end,S.Categories.SortTree())
     sort:SetPoint("TOPLEFT",322,-115)
-    local stack=UI.Check(inspector,"Состакивать одинаковые предметы (объединять неполные стаки)",false,function(value)
+    local stack=UI.Check(inspector,L("editor.stack"),false,function(value)
         local d=getDraft();local r=d and d.slots[selected]
         if r and (r.kind=="rule" or r.kind=="other") then r.stack=value;commit() end
     end)
     stack:SetPoint("TOPLEFT",14,-153)
 
-    local orderLabel=label(content,"Итоговый порядок укладки в сумке:",0,0)
+    local orderLabel=label(content,L("editor.order"),0,0)
     local strip=UI.Frame("Frame",nil,content)
     strip:SetWidth(636)
     local function makeChip()
@@ -254,7 +261,7 @@ function E.Create(parent,getDraft,onChange)
         local rows=math.ceil(#d.slots/cols)
         local gridH=20+rows*cell+(rows-1)*5
         grid:SetSize(636,gridH)
-        countText:SetText(#d.slots.." ячеек · "..cols.." кол.")
+        countText:SetText(L("count.slots",#d.slots).." · "..L("count.columns",cols))
         for i,r in ipairs(d.slots) do
             local b=tiles[i]
             if not b then b=makeTile();tiles[i]=b end
@@ -267,7 +274,7 @@ function E.Create(parent,getDraft,onChange)
         end
         for i=#d.slots+1,#tiles do tiles[i].index=nil;tiles[i]:Hide() end
         local r=d.slots[selected]
-        heading:SetText("Слот #"..selected..": "..ruleLabel(r))
+        heading:SetText(L("editor.slot",selected,ruleLabel(r)))
         category:SetValue(r.kind=="rule" and S.Categories.Value(r.category,r.rarity) or r.kind)
         if r.kind=="other" then catLabel:Hide();category:Hide() else catLabel:Show();category:Show() end
         local hasOptions=r.kind=="rule" or r.kind=="other"
@@ -292,7 +299,7 @@ function E.Create(parent,getDraft,onChange)
                 n=n+1
                 local chip=chips[n]
                 if not chip then chip=makeChip();chips[n]=chip end
-                local text=ruleLabel(slot)..(slot.stack and " [стак]" or "")
+                local text=ruleLabel(slot)..(slot.stack and (" "..L("editor.stackMark")) or "")
                 chip.text:SetText(text)
                 local w=math.min(250,math.max(52,(chip.text:GetStringWidth() or 0)+20))
                 if x+w>636 then x=0;y=y+28 end

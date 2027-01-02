@@ -1,4 +1,5 @@
 local S=KikitaWoWSort
+local L=S.L
 local D={entries={}};S.Diagnostics=D
 function D.Add(message)
     if not S.GetSettings().debug then return end
@@ -8,13 +9,13 @@ end
 function D.Begin(schema,snapshot)
     D.entries={}
     if not schema.debug then return end
-    D.Add("=== Схема ===")
+    D.Add("=== "..L("log.schema").." ===")
     for i,slot in ipairs(schema.slots) do
         if slot.kind~="empty" then
             D.Add(i.." "..slot.kind.." "..(slot.category and S.Categories.Value(slot.category,slot.rarity) or "").." "..(slot.sort or "").." stack="..tostring(slot.stack))
         end
     end
-    D.Snapshot("До сортировки",snapshot)
+    D.Snapshot(L("log.before"),snapshot)
 end
 function D.Snapshot(title,snapshot)
     D.Add("=== "..title.." ===")
@@ -25,7 +26,7 @@ end
 local window,area
 function D.Open()
     if not window then
-        window=KikitaUI.Dialog("KikitaInventoryLog","Диагностика Inventory",560,380)
+        window=KikitaUI.Dialog("KikitaInventoryLog",L("log.title"),560,380)
         area=KikitaUI.TextArea(window,510,275,275,"")
         area:SetPoint("TOPLEFT",24,-55)
     end

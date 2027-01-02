@@ -1,4 +1,5 @@
 local S=KikitaWoWSort
+local L=S.L
 local active=S.Schema.Default(40)
 local readOnly=false
 local points={TOPLEFT=true,TOP=true,TOPRIGHT=true,LEFT=true,CENTER=true,RIGHT=true,BOTTOMLEFT=true,BOTTOM=true,BOTTOMRIGHT=true}
@@ -11,14 +12,14 @@ function S.LoadInventorySettings()
     local db=KikitaWoWInventoryDB
     if db==nil then return end
     if type(db)~="table" or (db.schema~=nil and db.schema~=1 and db.schema~=2 and db.schema~=3) then
-        readOnly=true;S.Print("Неизвестная схема настроек. Исходные данные сохранены.");return
+        readOnly=true;S.Print(L("settings.unknownSchema"));return
     end
     local candidate
     if not db.schema or db.schema<3 then
         candidate=S.Schema.Default(40,db.columns or 10,db.scale or 1)
     else candidate={columns=db.columns,scale=db.scale,debug=db.debug,keys={},slots=db.slots} end
     local valid,err=S.Schema.Validate(candidate)
-    if not valid then readOnly=true;S.Print("Настройки сохранены без изменений. "..err);return end
+    if not valid then readOnly=true;S.Print(L("settings.kept",err));return end
     active=valid
 end
 function S.CanSaveInventorySettings() return not readOnly end
@@ -33,9 +34,9 @@ function S.GetSettings()
     return result
 end
 function S.SaveSettings(data)
-    if readOnly then return nil,"Исходные настройки доступны только для чтения." end
+    if readOnly then return nil,L("settings.readOnly") end
     local valid,err=S.Schema.Validate(data);if not valid then return nil,err end
-    if S.IsRunning and S.IsRunning() then S.Stop("Сортировка остановлена: настройки изменились.") end
+    if S.IsRunning and S.IsRunning() then S.Stop(L("stop.settings")) end
     local p=KikitaWoWInventoryDB and position(KikitaWoWInventoryDB.position)
     active=valid
     local db=S.Copy(valid);db.keys=nil;db.schema=3;db.position=p
